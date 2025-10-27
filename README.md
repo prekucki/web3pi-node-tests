@@ -42,7 +42,7 @@ HTTP endpoints:
 - `GET /status.json` – raw JSON snapshot of known nodes
 - `GET /nodes/:id` – fetch the most recent history for a single node
 
-By default results are held in-memory and the last 50 entries per node are retained (tweak via `--history-limit`).
+By default results are held in-memory and the last 5000 entries per node are retained (tweak via `--history-limit`).
 Provide a SQLite file with `--db ./data/aggregator.sqlite` to persist reports across restarts.
 
 ### Database migrations

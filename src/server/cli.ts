@@ -115,7 +115,7 @@ function printUsage() {
 Options:
   --port <port>           Port to listen on (default 8080)
   --host <host>           Hostname to bind to (default 0.0.0.0)
-  --history-limit <n>     Max results to retain per node (default 50)
+  --history-limit <n>     Max results to retain per node (default 5000)
   --db <path>             Persist reports in SQLite at the provided path
   --log                   Log each incoming request
   --help                  Show this message

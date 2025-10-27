@@ -10,7 +10,7 @@ import type {
 } from "../common/types";
 import { nowIso } from "../common/utils";
 
-const DEFAULT_HISTORY_LIMIT = 50;
+const DEFAULT_HISTORY_LIMIT = 5000;
 
 function getNodeKey(result: RpcTestResult): string {
   return result.context.node.id ?? result.context.node.url;
