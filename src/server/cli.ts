@@ -72,6 +72,20 @@ export async function runAggregatorCli(argv: string[]) {
         if (Number.isNaN(options.historyLimit)) throw new Error("--history-limit must be an integer");
         break;
       }
+      case arg === "--db":
+      case arg === "--database": {
+        const value = takeNextValue("--database requires a path");
+        options.databasePath = value;
+        break;
+      }
+      case arg.startsWith("--db="): {
+        options.databasePath = parseInlineValue("--database requires a path");
+        break;
+      }
+      case arg.startsWith("--database="): {
+        options.databasePath = parseInlineValue("--database requires a path");
+        break;
+      }
       case arg === "--log": {
         options.logRequests = true;
         break;
@@ -102,6 +116,7 @@ Options:
   --port <port>           Port to listen on (default 8080)
   --host <host>           Hostname to bind to (default 0.0.0.0)
   --history-limit <n>     Max results to retain per node (default 50)
+  --db <path>             Persist reports in SQLite at the provided path
   --log                   Log each incoming request
   --help                  Show this message
 `);

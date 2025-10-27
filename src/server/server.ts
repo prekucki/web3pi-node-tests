@@ -1,10 +1,10 @@
 import type { AgentReport } from "../common/types";
-import { InMemoryAggregatorStore } from "./store";
-import type { StoreOptions } from "./store";
+import { createAggregatorStore } from "./store";
+import type { StoreFactoryOptions, AggregatorStore } from "./store";
 
 const STATUS_HTML_URL = new URL("../../public/status.html", import.meta.url);
 
-export interface AggregatorOptions extends StoreOptions {
+export interface AggregatorOptions extends StoreFactoryOptions {
   port?: number;
   hostname?: string;
   logRequests?: boolean;
@@ -13,7 +13,10 @@ export interface AggregatorOptions extends StoreOptions {
 export function startAggregator(options: AggregatorOptions = {}) {
   const port = options.port ?? Number.parseInt(process.env.PORT ?? "8080", 10);
   const hostname = options.hostname ?? "0.0.0.0";
-  const store = new InMemoryAggregatorStore({ historyLimit: options.historyLimit });
+  const store: AggregatorStore = createAggregatorStore({
+    historyLimit: options.historyLimit,
+    databasePath: options.databasePath,
+  });
 
   const server = Bun.serve({
     port,
@@ -82,6 +85,13 @@ export function startAggregator(options: AggregatorOptions = {}) {
   });
 
   console.info(`Aggregator listening on http://${hostname}:${port}`);
+
+  const originalStop = server.stop.bind(server);
+  server.stop = () => {
+    store.close();
+    return originalStop();
+  };
+
   return server;
 }
 

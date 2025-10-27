@@ -42,7 +42,18 @@ HTTP endpoints:
 - `GET /status.json` – raw JSON snapshot of known nodes
 - `GET /nodes/:id` – fetch the most recent history for a single node
 
-The in-memory store retains the last 50 results per node by default; adjust with `--history-limit`.
+By default results are held in-memory and the last 50 entries per node are retained (tweak via `--history-limit`).
+Provide a SQLite file with `--db ./data/aggregator.sqlite` to persist reports across restarts.
+
+### Database migrations
+
+Whenever you introduce a new schema version (or before first boot), run the migration helper:
+
+```bash
+bun run scripts/migrate.ts --db ./data/aggregator.sqlite
+```
+
+The aggregator also applies migrations automatically at startup, but running the script ahead of time is useful for provisioning or CI pipelines.
 
 ## Agent
 

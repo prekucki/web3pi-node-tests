@@ -210,6 +210,83 @@
         color: var(--text-dim);
       }
 
+      .detail {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .trend-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .trend-panel {
+        border-radius: 14px;
+        border: 1px solid rgba(148, 163, 184, 0.12);
+        background: rgba(15, 23, 42, 0.4);
+        padding: 12px 14px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .trend-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 12px;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+
+      .trend-range {
+        font-size: 11px;
+        letter-spacing: 0.06em;
+        color: rgba(148, 163, 184, 0.65);
+      }
+
+      .trend-canvas {
+        width: 100%;
+        height: 96px;
+        display: block;
+      }
+
+      .trend-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: space-between;
+        font-size: 12px;
+        color: var(--text-dim);
+      }
+
+      .trend-dots {
+        display: inline-flex;
+        gap: 4px;
+        align-items: center;
+      }
+
+      .trend-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--muted);
+        opacity: 0.6;
+      }
+
+      .trend-dot.ok {
+        background: var(--success);
+        opacity: 0.85;
+      }
+
+      .trend-dot.fail {
+        background: var(--danger);
+        opacity: 0.85;
+      }
+
       .status-indicator {
         width: 10px;
         height: 10px;
@@ -306,6 +383,18 @@
       const nodesSection = document.getElementById("nodes");
       const template = document.getElementById("node-template");
       const updatedAtEl = document.getElementById("updated-at");
+      const MAX_TREND_POINTS = 20;
+      const timeFormatter = new Intl.DateTimeFormat(undefined, {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      });
+      const dateTimeFormatter = new Intl.DateTimeFormat(undefined, {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
       let refreshTimer;
 
       async function fetchSnapshot() {
@@ -367,6 +456,313 @@
       function statusIndicator(success) {
         const cls = success ? "ok" : "fail";
         return `<span class="status-indicator ${cls}"></span>`;
+      }
+
+      function createErrorBanner(message) {
+        const div = document.createElement("div");
+        div.className = "error-banner";
+        div.textContent = message;
+        return div;
+      }
+
+      function getResultTimestamp(result) {
+        const iso =
+          result.completedAt ?? result.startedAt ?? result.context?.requestedAt ?? null;
+        if (!iso) return null;
+        const value = Date.parse(iso);
+        return Number.isNaN(value) ? null : value;
+      }
+
+      function buildAvailabilitySeries(results) {
+        return results
+          .filter((r) => r.kind === "availability")
+          .map((result) => {
+            const time = getResultTimestamp(result);
+            if (time === null) return null;
+            const latency = typeof result.metadata?.latencyMs === "number"
+              ? result.metadata.latencyMs
+              : null;
+            return {
+              time,
+              success: result.success !== false,
+              latency,
+            };
+          })
+          .filter(Boolean)
+          .sort((a, b) => a.time - b.time)
+          .slice(-MAX_TREND_POINTS);
+      }
+
+      function buildPerformanceSeries(results) {
+        return results
+          .filter((r) => r.kind === "performance")
+          .map((result) => {
+            const time = getResultTimestamp(result);
+            if (time === null) return null;
+            const latency = typeof result.latencyMs === "number" ? result.latencyMs : null;
+            const metadata = result.metadata ?? {};
+            return {
+              time,
+              success: result.success !== false,
+              latency,
+              label: typeof metadata.requestLabel === "string" ? metadata.requestLabel : null,
+              method: typeof metadata.requestMethod === "string" ? metadata.requestMethod : null,
+              sampleSize: typeof result.sampleSize === "number" ? result.sampleSize : null,
+            };
+          })
+          .filter(Boolean)
+          .sort((a, b) => a.time - b.time)
+          .slice(-MAX_TREND_POINTS);
+      }
+
+      function formatSeriesRange(series) {
+        if (!series.length) return "";
+        const first = series[0]?.time;
+        const last = series[series.length - 1]?.time;
+        if (first == null || last == null) return "";
+        if (Math.abs(last - first) < 60 * 60 * 1000) {
+          return `${timeFormatter.format(new Date(first))} → ${timeFormatter.format(new Date(last))}`;
+        }
+        return `${dateTimeFormatter.format(new Date(first))} → ${dateTimeFormatter.format(new Date(last))}`;
+      }
+
+      function percentage(successes, total) {
+        if (!total) return "0%";
+        return `${Math.round((successes / total) * 100)}%`;
+      }
+
+      function describeAvailability(series) {
+        if (!series.length) return "Waiting for availability samples";
+        const successes = series.filter((point) => point.success).length;
+        const latest = series[series.length - 1];
+        const latencyText = typeof latest.latency === "number" ? `${latest.latency.toFixed(1)} ms` : "n/a";
+        const timeText = latest.time ? timeFormatter.format(new Date(latest.time)) : "";
+        return `${percentage(successes, series.length)} success · latest ${latencyText}${timeText ? ` @ ${timeText}` : ""}`;
+      }
+
+      function describePerformance(series) {
+        if (!series.length) return "Waiting for performance runs";
+        const latencies = series
+          .map((point) => (typeof point.latency === "number" ? point.latency : null))
+          .filter((value) => value !== null);
+        const average = latencies.length
+          ? (latencies.reduce((sum, value) => sum + value, 0) / latencies.length).toFixed(1)
+          : "n/a";
+        const latest = series[series.length - 1];
+        const latestLatency = typeof latest.latency === "number" ? `${latest.latency.toFixed(1)} ms` : "n/a";
+        const timeText = latest.time ? timeFormatter.format(new Date(latest.time)) : "";
+        const scenario = latest.label ?? latest.method ?? "";
+        const sampleSize = latest.sampleSize ?? "?";
+        return `${latencies.length} runs · avg ${average} ms · latest ${latestLatency}${timeText ? ` @ ${timeText}` : ""}${scenario ? ` · ${scenario}` : ""} · sample ${sampleSize}`;
+      }
+
+      function buildTrendDots(series) {
+        if (!series.length) return "";
+        const recent = series.slice(-10);
+        return recent
+          .map((point) => `<span class="trend-dot ${point.success ? "ok" : "fail"}"></span>`)
+          .join("");
+      }
+
+      function prepareCanvas(canvas) {
+        const width = canvas.offsetWidth || 320;
+        const height = canvas.offsetHeight || 96;
+        const ratio = window.devicePixelRatio || 1;
+        canvas.width = width * ratio;
+        canvas.height = height * ratio;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return null;
+        ctx.resetTransform?.();
+        ctx.scale(ratio, ratio);
+        ctx.clearRect(0, 0, width, height);
+        return { ctx, width, height };
+      }
+
+      function drawAvailabilityTrend(canvas, series) {
+        if (!series.length) return;
+        const prepared = prepareCanvas(canvas);
+        if (!prepared) return;
+        const { ctx, width, height } = prepared;
+        const padding = 8;
+        const innerWidth = width - padding * 2;
+        const innerHeight = height - padding * 2;
+        const step = innerWidth / Math.max(series.length - 1, 1);
+        const numericLatencies = series
+          .map((point) => (typeof point.latency === "number" && point.latency > 0 ? point.latency : null))
+          .filter((value) => value !== null);
+        let min = numericLatencies.length ? Math.min(...numericLatencies) : 0;
+        let max = numericLatencies.length ? Math.max(...numericLatencies) : 1;
+        if (max === min) {
+          max = min + 1;
+        }
+
+        const points = series.map((point, index) => {
+          const px = padding + step * index;
+          const latency = typeof point.latency === "number" && point.latency > 0 ? point.latency : null;
+          const normalized = latency !== null ? (latency - min) / (max - min) : null;
+          const py =
+            normalized !== null
+              ? padding + (1 - normalized) * innerHeight
+              : padding + innerHeight;
+          return { px, py, success: point.success };
+        });
+
+        // background reference line
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.2)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padding, padding + innerHeight);
+        ctx.lineTo(padding + innerWidth, padding + innerHeight);
+        ctx.stroke();
+
+        // draw segments grouped by status
+        ctx.lineWidth = 2;
+        for (let i = 0; i < points.length; i += 1) {
+          const point = points[i];
+          const next = points[i + 1];
+          const color = point.success ? "#4ade80" : "#f87171";
+          ctx.strokeStyle = color;
+          if (next) {
+            ctx.beginPath();
+            ctx.moveTo(point.px, point.py);
+            ctx.lineTo(next.px, next.py);
+            ctx.stroke();
+          }
+        }
+
+        points.forEach((point) => {
+          ctx.fillStyle = point.success ? "#4ade80" : "#f87171";
+          ctx.beginPath();
+          ctx.arc(point.px, point.py, 3, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+
+      function drawPerformanceTrend(canvas, series) {
+        if (!series.length) return;
+        const prepared = prepareCanvas(canvas);
+        if (!prepared) return;
+        const { ctx, width, height } = prepared;
+        const padding = 8;
+        const innerWidth = width - padding * 2;
+        const innerHeight = height - padding * 2;
+        const step = innerWidth / Math.max(series.length - 1, 1);
+        const numericLatencies = series
+          .map((point) => (typeof point.latency === "number" ? point.latency : null))
+          .filter((value) => value !== null);
+        if (!numericLatencies.length) {
+          ctx.fillStyle = "rgba(148, 163, 184, 0.4)";
+          ctx.fillRect(padding, padding + innerHeight - 12, innerWidth, 12);
+          return;
+        }
+
+        let min = Math.min(...numericLatencies);
+        let max = Math.max(...numericLatencies);
+        if (max === min) {
+          max = min + 1;
+        }
+
+        const points = series.map((point, index) => {
+          const px = padding + step * index;
+          const latency = typeof point.latency === "number" ? point.latency : min;
+          const normalized = (latency - min) / (max - min);
+          const py = padding + (1 - normalized) * innerHeight;
+          return { px, py, success: point.success, latency };
+        });
+
+        const gradient = ctx.createLinearGradient(0, padding, 0, padding + innerHeight);
+        gradient.addColorStop(0, "rgba(56, 189, 248, 0.35)");
+        gradient.addColorStop(1, "rgba(56, 189, 248, 0)");
+
+        ctx.beginPath();
+        points.forEach((point, idx) => {
+          if (idx === 0) ctx.moveTo(point.px, point.py);
+          else ctx.lineTo(point.px, point.py);
+        });
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#38bdf8";
+        ctx.stroke();
+
+        ctx.lineTo(points[points.length - 1].px, padding + innerHeight);
+        ctx.lineTo(points[0].px, padding + innerHeight);
+        ctx.closePath();
+        ctx.fillStyle = gradient;
+        ctx.fill();
+
+        points.forEach((point) => {
+          ctx.fillStyle = point.success ? "#38bdf8" : "#f87171";
+          ctx.beginPath();
+          ctx.arc(point.px, point.py, 3, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+
+      function renderNodeTrends(detailEl, results) {
+        const availabilitySeries = buildAvailabilitySeries(results);
+        const performanceSeries = buildPerformanceSeries(results);
+
+        if (!availabilitySeries.length && !performanceSeries.length) {
+          return;
+        }
+
+        const wrapper = document.createElement("div");
+        wrapper.className = "trend-grid";
+        const chartsToDraw = [];
+
+        if (availabilitySeries.length) {
+          const panel = document.createElement("div");
+          panel.className = "trend-panel";
+          panel.innerHTML = `
+            <div class="trend-header">
+              <span>Availability</span>
+              <span class="trend-range">${formatSeriesRange(availabilitySeries)}</span>
+            </div>
+            <canvas class="trend-canvas" data-chart="availability"></canvas>
+            <div class="trend-meta">
+              <span>${describeAvailability(availabilitySeries)}</span>
+              <span class="trend-dots">${buildTrendDots(availabilitySeries)}</span>
+            </div>
+          `;
+          wrapper.appendChild(panel);
+          const canvas = panel.querySelector("canvas");
+          if (canvas) {
+            chartsToDraw.push({ canvas, type: "availability", series: availabilitySeries });
+          }
+        }
+
+        if (performanceSeries.length) {
+          const panel = document.createElement("div");
+          panel.className = "trend-panel";
+          panel.innerHTML = `
+            <div class="trend-header">
+              <span>Performance</span>
+              <span class="trend-range">${formatSeriesRange(performanceSeries)}</span>
+            </div>
+            <canvas class="trend-canvas" data-chart="performance"></canvas>
+            <div class="trend-meta">
+              <span>${describePerformance(performanceSeries)}</span>
+              <span class="trend-dots">${buildTrendDots(performanceSeries)}</span>
+            </div>
+          `;
+          wrapper.appendChild(panel);
+          const canvas = panel.querySelector("canvas");
+          if (canvas) {
+            chartsToDraw.push({ canvas, type: "performance", series: performanceSeries });
+          }
+        }
+
+        detailEl.appendChild(wrapper);
+
+        requestAnimationFrame(() => {
+          chartsToDraw.forEach(({ canvas, type, series }) => {
+            if (!(canvas instanceof HTMLCanvasElement)) return;
+            if (type === "availability") {
+              drawAvailabilityTrend(canvas, series);
+            } else {
+              drawPerformanceTrend(canvas, series);
+            }
+          });
+        });
       }
 
       function renderAvailability(result) {
@@ -486,12 +882,12 @@
         statusRow.innerHTML = [availability.html, validity.html, performance.html].join("");
 
         const detail = card.querySelector(".detail");
+        detail.innerHTML = "";
         const latestError = results.find((r) => !r.success && r.error)?.error;
         if (latestError) {
-          detail.innerHTML = `<div class="error-banner">${latestError}</div>`;
-        } else {
-          detail.textContent = "";
+          detail.appendChild(createErrorBanner(latestError));
         }
+        renderNodeTrends(detail, results);
 
         const healthClass = classifyNode(results);
         card.classList.add(healthClass);
