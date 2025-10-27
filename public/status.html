@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>web3pi Node Status</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b1220;
+        --panel: #111a2d;
+        --panel-border: rgba(148, 163, 184, 0.15);
+        --text: #f8fafc;
+        --text-dim: #cbd5f5;
+        --accent: #38bdf8;
+        --success: #4ade80;
+        --warning: #facc15;
+        --danger: #f87171;
+        --muted: rgba(148, 163, 184, 0.8);
+        font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      }
+
+      body {
+        background: radial-gradient(circle at top, rgba(56, 189, 248, 0.1), transparent 50%),
+          var(--bg);
+        color: var(--text);
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+      }
+
+      header {
+        padding: 24px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 16px;
+        border-bottom: 1px solid var(--panel-border);
+      }
+
+      header h1 {
+        margin: 0;
+        font-size: clamp(24px, 3vw, 32px);
+        letter-spacing: -0.02em;
+      }
+
+      header .meta {
+        font-size: 14px;
+        color: var(--muted);
+        display: flex;
+        gap: 16px;
+      }
+
+      main {
+        padding: 0 24px 48px;
+        display: flex;
+        flex-direction: column;
+        gap: 32px;
+      }
+
+      .summary-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 16px;
+      }
+
+      .summary-card {
+        padding: 16px;
+        background: var(--panel);
+        border: 1px solid var(--panel-border);
+        border-radius: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .summary-card .label {
+        text-transform: uppercase;
+        font-size: 11px;
+        letter-spacing: 0.14em;
+        color: var(--muted);
+      }
+
+      .summary-card .value {
+        font-size: 28px;
+        font-weight: 600;
+      }
+
+      .summary-card .delta {
+        font-size: 12px;
+        color: var(--text-dim);
+      }
+
+      #nodes-container {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+        gap: 20px;
+      }
+
+      .node-card {
+        background: var(--panel);
+        border-radius: 18px;
+        border: 1px solid var(--panel-border);
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        position: relative;
+        box-shadow: 0 20px 40px -30px rgba(15, 23, 42, 0.9);
+      }
+
+      .node-card::after {
+        content: "";
+        position: absolute;
+        inset: -1px;
+        border-radius: 18px;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.2s ease;
+      }
+
+      .node-card:hover::after {
+        opacity: 1;
+      }
+
+      .node-card.healthy::after {
+        box-shadow: 0 0 0 1px rgba(74, 222, 128, 0.25);
+      }
+
+      .node-card.degraded::after {
+        box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.3);
+      }
+
+      .node-card.down::after {
+        box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.3);
+      }
+
+      .node-header {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .node-id {
+        font-size: 20px;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .badge {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.14em;
+        padding: 2px 8px;
+        border-radius: 999px;
+        border: 1px solid var(--panel-border);
+        color: var(--text-dim);
+      }
+
+      .node-url {
+        font-size: 12px;
+        color: var(--muted);
+        word-break: break-all;
+      }
+
+      .labels {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .status-row {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 12px;
+      }
+
+      .status-pill {
+        border-radius: 12px;
+        padding: 12px;
+        border: 1px solid rgba(148, 163, 184, 0.15);
+        background: rgba(15, 23, 42, 0.35);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .status-pill .title {
+        font-size: 12px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .status-pill .value {
+        font-size: 16px;
+        font-weight: 600;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+
+      .status-pill .meta {
+        font-size: 12px;
+        color: var(--text-dim);
+      }
+
+      .status-indicator {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        display: inline-block;
+      }
+
+      .status-indicator.ok {
+        background: var(--success);
+        box-shadow: 0 0 12px rgba(74, 222, 128, 0.6);
+      }
+
+      .status-indicator.warn {
+        background: var(--warning);
+        box-shadow: 0 0 12px rgba(250, 204, 21, 0.45);
+      }
+
+      .status-indicator.fail {
+        background: var(--danger);
+        box-shadow: 0 0 12px rgba(248, 113, 113, 0.5);
+      }
+
+      .empty-state {
+        padding: 24px;
+        border: 1px dashed var(--panel-border);
+        border-radius: 16px;
+        text-align: center;
+        color: var(--muted);
+      }
+
+      a.external-link {
+        color: var(--accent);
+        text-decoration: none;
+        font-size: 13px;
+      }
+
+      .refresh-note {
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .error-banner {
+        background: rgba(248, 113, 113, 0.1);
+        border: 1px solid rgba(248, 113, 113, 0.3);
+        color: var(--danger);
+        border-radius: 12px;
+        padding: 12px;
+        font-size: 14px;
+      }
+
+      @media (max-width: 720px) {
+        header {
+          padding: 20px;
+        }
+
+        main {
+          padding: 0 20px 36px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>web3pi Node Status</h1>
+        <div class="refresh-note">Auto-refreshing every 10 seconds</div>
+      </div>
+      <div class="meta">
+        <span id="updated-at">Fetching…</span>
+        <a class="external-link" href="/status.json" target="_blank" rel="noopener">Raw JSON</a>
+      </div>
+    </header>
+
+    <main>
+      <section class="summary-grid" id="summary"></section>
+      <section id="nodes"></section>
+    </main>
+
+    <template id="node-template">
+      <div class="node-card">
+        <div class="node-header">
+          <div class="node-id"></div>
+          <div class="node-url"></div>
+          <div class="labels"></div>
+        </div>
+        <div class="status-row"></div>
+        <div class="detail"></div>
+      </div>
+    </template>
+
+    <script>
+      const REFRESH_INTERVAL = 10_000;
+      const summaryEl = document.getElementById("summary");
+      const nodesSection = document.getElementById("nodes");
+      const template = document.getElementById("node-template");
+      const updatedAtEl = document.getElementById("updated-at");
+      let refreshTimer;
+
+      async function fetchSnapshot() {
+        const res = await fetch(`/status.json?ts=${Date.now()}`);
+        if (!res.ok) {
+          throw new Error(`Failed to load status: ${res.status}`);
+        }
+        return res.json();
+      }
+
+      function classifyNode(results) {
+        const availability = results.find((r) => r.kind === "availability");
+        const validity = results.find((r) => r.kind === "validity");
+        const performance = results.find((r) => r.kind === "performance");
+
+        if (availability && !availability.success) return "down";
+        if (validity && !validity.success) return "degraded";
+        if (performance && !performance.success) return "degraded";
+        return "healthy";
+      }
+
+      function formatTimeAgo(iso) {
+        try {
+          const formatter = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+          const then = new Date(iso).getTime();
+          if (Number.isNaN(then)) return "Unknown";
+          const diff = then - Date.now();
+          const seconds = Math.round(diff / 1000);
+          const minutes = Math.round(seconds / 60);
+          const hours = Math.round(minutes / 60);
+          if (Math.abs(seconds) < 60) return formatter.format(seconds, "second");
+          if (Math.abs(minutes) < 60) return formatter.format(minutes, "minute");
+          if (Math.abs(hours) < 24) return formatter.format(hours, "hour");
+          const days = Math.round(hours / 24);
+          return formatter.format(days, "day");
+        } catch (err) {
+          return iso;
+        }
+      }
+
+      function createLabelBadges(labels) {
+        if (!labels) return "";
+        return Object.entries(labels)
+          .map(([key, value]) => `<span class="badge">${key}: ${value}</span>`)
+          .join("");
+      }
+
+      function formatPayloadSize(bytes) {
+        if (typeof bytes !== "number" || Number.isNaN(bytes) || bytes <= 0) {
+          return null;
+        }
+        const kilobytes = bytes / 1024;
+        if (kilobytes >= 1024) {
+          return `${(kilobytes / 1024).toFixed(1)} MB`;
+        }
+        return `${kilobytes.toFixed(kilobytes >= 10 ? 1 : 2)} KB`;
+      }
+
+      function statusIndicator(success) {
+        const cls = success ? "ok" : "fail";
+        return `<span class="status-indicator ${cls}"></span>`;
+      }
+
+      function renderAvailability(result) {
+        if (!result) {
+          return {
+            status: "warn",
+            html: `<div class="status-pill">
+                <div class="title">Availability</div>
+                <div class="value"><span class="status-indicator warn"></span> No data</div>
+                <div class="meta">Waiting for first probe</div>
+              </div>`
+          };
+        }
+
+        const indicator = statusIndicator(result.success);
+        const statusText = result.success ? "Up" : "Down";
+        const httpStatus = result.httpStatus ?? "n/a";
+        const latency = result.metadata?.latencyMs;
+        const latencyText = typeof latency === "number" ? `${latency.toFixed(2)} ms` : "n/a";
+
+        return {
+          status: result.success ? "ok" : "fail",
+          html: `<div class="status-pill">
+              <div class="title">Availability</div>
+              <div class="value">${indicator}${statusText}</div>
+              <div class="meta">HTTP ${httpStatus} · ${latencyText}</div>
+            </div>`
+        };
+      }
+
+      function renderValidity(result) {
+        if (!result) {
+          return {
+            status: "warn",
+            html: `<div class="status-pill">
+                <div class="title">Validity</div>
+                <div class="value"><span class="status-indicator warn"></span> No data</div>
+                <div class="meta">Awaiting validation check</div>
+              </div>`
+          };
+        }
+
+        const indicator = statusIndicator(result.success);
+        const statusText = result.success ? "Match" : "Mismatch";
+        const chainId = result.metadata?.chainId ?? "?";
+        const latencyText = typeof result.metadata?.latencyMs === "number"
+          ? `${Number(result.metadata.latencyMs).toFixed(2)} ms`
+          : "n/a";
+
+        return {
+          status: result.success ? "ok" : "fail",
+          html: `<div class="status-pill">
+              <div class="title">Validity</div>
+              <div class="value">${indicator}${statusText}</div>
+              <div class="meta">Chain ID ${chainId} · ${latencyText}</div>
+            </div>`
+        };
+      }
+
+      function renderPerformance(result) {
+        if (!result) {
+          return {
+            status: "warn",
+            html: `<div class="status-pill">
+                <div class="title">Performance</div>
+                <div class="value"><span class="status-indicator warn"></span> Idle</div>
+                <div class="meta">Run on demand to collect latency samples</div>
+              </div>`
+          };
+        }
+
+        const indicator = statusIndicator(result.success);
+        const avg = typeof result.latencyMs === "number" ? result.latencyMs.toFixed(2) : "n/a";
+        const p90 = result.percentileLatencies?.p90;
+        const p99 = result.percentileLatencies?.p99;
+        const metadata = result.metadata ?? {};
+        const requestLabel = typeof metadata.requestLabel === "string"
+          ? metadata.requestLabel
+          : typeof metadata.requestMethod === "string"
+            ? metadata.requestMethod
+            : null;
+        const payloadSize = formatPayloadSize(metadata.requestPayloadBytes);
+        const detail = [
+          requestLabel ? `Request ${requestLabel}` : null,
+          `${result.sampleSize ?? "?"} samples`,
+          typeof p90 === "number" ? `P90 ${p90.toFixed(2)} ms` : null,
+          typeof p99 === "number" ? `P99 ${p99.toFixed(2)} ms` : null,
+          payloadSize ? payloadSize : null
+        ]
+          .filter(Boolean)
+          .join(" · ");
+
+        return {
+          status: result.success ? "ok" : "fail",
+          html: `<div class="status-pill">
+              <div class="title">Performance</div>
+              <div class="value">${indicator}${avg} ms</div>
+              <div class="meta">${detail || "No samples"}</div>
+            </div>`
+        };
+      }
+
+      function renderNode(nodeStatus) {
+        const nodeData = nodeStatus.node;
+        const results = nodeStatus.results ?? [];
+        const card = template.content.firstElementChild.cloneNode(true);
+
+        card.querySelector(".node-id").innerHTML = `${nodeData.id} <span class="badge">${formatTimeAgo(nodeStatus.lastUpdated)}</span>`;
+        card.querySelector(".node-url").textContent = nodeData.url;
+        card.querySelector(".labels").innerHTML = createLabelBadges(nodeData.labels);
+
+        const availability = renderAvailability(results.find((r) => r.kind === "availability"));
+        const validity = renderValidity(results.find((r) => r.kind === "validity"));
+        const performance = renderPerformance(results.find((r) => r.kind === "performance"));
+
+        const statusRow = card.querySelector(".status-row");
+        statusRow.innerHTML = [availability.html, validity.html, performance.html].join("");
+
+        const detail = card.querySelector(".detail");
+        const latestError = results.find((r) => !r.success && r.error)?.error;
+        if (latestError) {
+          detail.innerHTML = `<div class="error-banner">${latestError}</div>`;
+        } else {
+          detail.textContent = "";
+        }
+
+        const healthClass = classifyNode(results);
+        card.classList.add(healthClass);
+
+        return card;
+      }
+
+      function renderSummary(snapshot) {
+        const nodes = snapshot.nodes ?? [];
+        if (nodes.length === 0) {
+          summaryEl.innerHTML = `<div class="summary-card">
+              <div class="label">Nodes</div>
+              <div class="value">0</div>
+              <div class="delta">Waiting for first agent report…</div>
+            </div>`;
+          return;
+        }
+
+        const counts = nodes.reduce(
+          (acc, node) => {
+            acc.total += 1;
+            const state = classifyNode(node.results ?? []);
+            acc[state] += 1;
+            return acc;
+          },
+          { total: 0, healthy: 0, degraded: 0, down: 0 }
+        );
+
+        summaryEl.innerHTML = `
+          <div class="summary-card">
+            <div class="label">Nodes</div>
+            <div class="value">${counts.total}</div>
+            <div class="delta">Tracking unique RPC endpoints</div>
+          </div>
+          <div class="summary-card">
+            <div class="label">Healthy</div>
+            <div class="value" style="color: var(--success)">${counts.healthy}</div>
+            <div class="delta">Passing availability + validity</div>
+          </div>
+          <div class="summary-card">
+            <div class="label">Degraded</div>
+            <div class="value" style="color: var(--warning)">${counts.degraded}</div>
+            <div class="delta">Needs attention (validity/perf)</div>
+          </div>
+          <div class="summary-card">
+            <div class="label">Down</div>
+            <div class="value" style="color: var(--danger)">${counts.down}</div>
+            <div class="delta">Availability failures</div>
+          </div>`;
+      }
+
+      function renderNodes(snapshot) {
+        const nodes = snapshot.nodes ?? [];
+        if (nodes.length === 0) {
+          nodesSection.innerHTML = `<div class="empty-state">No reports yet. Start an agent to populate metrics.</div>`;
+          return;
+        }
+
+        const sorted = [...nodes].sort((a, b) => a.node.id.localeCompare(b.node.id));
+        const container = document.createElement("div");
+        container.id = "nodes-container";
+        sorted.forEach((node) => {
+          container.appendChild(renderNode(node));
+        });
+        nodesSection.innerHTML = "";
+        nodesSection.appendChild(container);
+      }
+
+      function updateTimestamp(snapshot) {
+        const latest = snapshot.nodes?.[0]?.lastUpdated;
+        if (latest) {
+          updatedAtEl.textContent = `Last update ${formatTimeAgo(latest)}`;
+        } else {
+          updatedAtEl.textContent = "Awaiting data…";
+        }
+      }
+
+      async function refresh() {
+        try {
+          const snapshot = await fetchSnapshot();
+          renderSummary(snapshot);
+          renderNodes(snapshot);
+          updateTimestamp(snapshot);
+          scheduleNext();
+        } catch (error) {
+          nodesSection.innerHTML = `<div class="error-banner">${error.message}</div>`;
+          summaryEl.innerHTML = "";
+          scheduleNext(true);
+        }
+      }
+
+      function scheduleNext(withDelay = false) {
+        clearTimeout(refreshTimer);
+        const delay = withDelay ? 20_000 : REFRESH_INTERVAL;
+        refreshTimer = setTimeout(refresh, delay);
+      }
+
+      refresh();
+    </script>
+  </body>
+</html>

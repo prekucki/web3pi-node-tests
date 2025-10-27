@@ -1,0 +1,30 @@
+{
+  "agent": {
+    "id": "agent-sample",
+    "region": "us-east-1",
+    "tags": {
+      "provider": "golem"
+    }
+  },
+  "aggregatorUrl": "http://localhost:8080",
+  "nodes": [
+    {
+      "id": "ethereum-mainnet",
+      "url": "https://mainnet.infura.io/v3/YOUR_PROJECT_ID",
+      "network": "0x1",
+      "labels": {
+        "chain": "ethereum"
+      }
+    }
+  ],
+  "availabilityTimeoutMs": 5000,
+  "validityTimeoutMs": 5000,
+  "performance": {
+    "iterations": 5,
+    "pauseBetweenMs": 500,
+    "request": {
+      "label": "heavy-eth-call",
+      "payloadPath": "./data/heavy-eth-call.json"
+    }
+  }
+}
