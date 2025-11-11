@@ -8,10 +8,14 @@
 # Recommended: Use 3-4 load generator machines, running 3-4 tests each
 #
 # Usage:
-#   ./run-8h-distributed.sh group1   # Runs tests for nodes 1-3
-#   ./run-8h-distributed.sh group2   # Runs tests for nodes 4-6
-#   ./run-8h-distributed.sh group3   # Runs tests for nodes 7-9
-#   ./run-8h-distributed.sh group4   # Runs tests for nodes 10-12
+#   ./load/k6/run-8h-distributed.sh group1   # Runs tests for nodes 1-3
+#   ./load/k6/run-8h-distributed.sh group2   # Runs tests for nodes 4-6
+#   ./load/k6/run-8h-distributed.sh group3   # Runs tests for nodes 7-9
+#   ./load/k6/run-8h-distributed.sh group4   # Runs tests for nodes 10-12
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 
 STAGES="1:30,5:60,10:60,25:120,50:180,100:180,150:180,200:27900"
 GROUP="${1:-group1}"
@@ -46,7 +50,7 @@ echo ""
 
 # Run each node in the group
 for node in "${NODES[@]}"; do
-  ./run-8h-heavy-load.sh "$node" &
+  "$SCRIPT_DIR/run-8h-heavy-load.sh" "$node" &
   sleep 2  # Stagger startup slightly
 done
 

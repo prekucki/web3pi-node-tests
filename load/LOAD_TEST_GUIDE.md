@@ -2,7 +2,7 @@
 
 ## Overview
 
-This guide covers running an 8-hour heavy load test against 12 Ethereum RPC nodes with up to 200 VUs per node.
+This guide covers running an 8-hour heavy load test against 12 Ethereum RPC nodes with up to 200 VUs per node. All helper scripts live inside `load/k6`, so invoke them via `./load/k6/<script>.sh` from the repository root.
 
 ## Test Configuration
 
@@ -18,7 +18,7 @@ This guide covers running an 8-hour heavy load test against 12 Ethereum RPC node
 **Requirements**: 2400 VUs capacity (likely 32+ GB RAM, 8+ cores)
 
 ```bash
-./run-8h-heavy-load.sh
+./load/k6/run-8h-heavy-load.sh
 ```
 
 ### Option 2: Single Node Testing
@@ -26,8 +26,8 @@ This guide covers running an 8-hour heavy load test against 12 Ethereum RPC node
 Test one node at a time:
 
 ```bash
-./run-8h-heavy-load.sh w3p-atlas
-./run-8h-heavy-load.sh w3p-nova
+./load/k6/run-8h-heavy-load.sh w3p-atlas
+./load/k6/run-8h-heavy-load.sh w3p-nova
 # etc.
 ```
 
@@ -37,22 +37,22 @@ Split tests across 3-4 load generator machines (600-800 VUs each):
 
 **Machine 1:**
 ```bash
-./run-8h-distributed.sh group1  # IP02-dev00, IP02-dev01, IP02-dev02
+./load/k6/run-8h-distributed.sh group1  # IP02-dev00, IP02-dev01, IP02-dev02
 ```
 
 **Machine 2:**
 ```bash
-./run-8h-distributed.sh group2  # IP02-dev03, w3p-nova, w3p-orbit
+./load/k6/run-8h-distributed.sh group2  # IP02-dev03, w3p-nova, w3p-orbit
 ```
 
 **Machine 3:**
 ```bash
-./run-8h-distributed.sh group3  # w3p-comet, w3p-pulse, w3p-halo
+./load/k6/run-8h-distributed.sh group3  # w3p-comet, w3p-pulse, w3p-halo
 ```
 
 **Machine 4:**
 ```bash
-./run-8h-distributed.sh group4  # w3p-vega, w3p-luna, w3p-atlas
+./load/k6/run-8h-distributed.sh group4  # w3p-vega, w3p-luna, w3p-atlas
 ```
 
 ## Monitoring

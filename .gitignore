@@ -1,6 +1,19 @@
+# Dependencies
 node_modules/
-*.log
-.DS_Store
 bun.lockb
+.DS_Store
+
+# Builds / artifacts
 dist/
 *.sqlite*
+
+# Environment
+.env
+.env.*
+
+# Load-testing outputs
+results/**/*.json
+results/**/*.txt
+
+# Logs
+*.log

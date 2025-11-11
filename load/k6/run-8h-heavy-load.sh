@@ -11,8 +11,13 @@
 # Resource requirements: 12 parallel k6 processes, 200 VUs each = 2400 total VUs
 #
 # Usage:
-#   ./run-8h-heavy-load.sh              # Run all 12 nodes
-#   ./run-8h-heavy-load.sh w3p-atlas    # Run single node
+#   ./load/k6/run-8h-heavy-load.sh              # Run all 12 nodes
+#   ./load/k6/run-8h-heavy-load.sh w3p-atlas    # Run single node
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
+K6_SCRIPT="${K6_SCRIPT:-$SCRIPT_DIR/ethereum-basics.js}"
 
 STAGES="1:30,5:60,10:60,25:120,50:180,100:180,150:180,200:27900"
 
@@ -40,7 +45,7 @@ if [ -z "$NODE_FILTER" ] || [ "$NODE_FILTER" == "IP02-dev00" ]; then
     --env EXTRA_TAGS=group=geth-rpc-http-addr \
     --tag node=IP02-dev00 \
     --out json=results/8h-heavy-IP02-dev00.json \
-    scripts/k6/ethereum-basics.js &
+    "$K6_SCRIPT" &
 fi
 
 # Node 2: IP02-dev01
@@ -52,7 +57,7 @@ if [ -z "$NODE_FILTER" ] || [ "$NODE_FILTER" == "IP02-dev01" ]; then
     --env EXTRA_TAGS=group=geth-rpc-http-addr \
     --tag node=IP02-dev01 \
     --out json=results/8h-heavy-IP02-dev01.json \
-    scripts/k6/ethereum-basics.js &
+    "$K6_SCRIPT" &
 fi
 
 # Node 3: IP02-dev02
@@ -64,7 +69,7 @@ if [ -z "$NODE_FILTER" ] || [ "$NODE_FILTER" == "IP02-dev02" ]; then
     --env EXTRA_TAGS=group=geth-rpc-http-addr \
     --tag node=IP02-dev02 \
     --out json=results/8h-heavy-IP02-dev02.json \
-    scripts/k6/ethereum-basics.js &
+    "$K6_SCRIPT" &
 fi
 
 # Node 4: IP02-dev03
@@ -76,7 +81,7 @@ if [ -z "$NODE_FILTER" ] || [ "$NODE_FILTER" == "IP02-dev03" ]; then
     --env EXTRA_TAGS=group=geth-rpc-http-addr \
     --tag node=IP02-dev03 \
     --out json=results/8h-heavy-IP02-dev03.json \
-    scripts/k6/ethereum-basics.js &
+    "$K6_SCRIPT" &
 fi
 
 # Node 5: w3p-nova
@@ -88,7 +93,7 @@ if [ -z "$NODE_FILTER" ] || [ "$NODE_FILTER" == "w3p-nova" ]; then
     --env EXTRA_TAGS=group=w3p,series=nova \
     --tag node=w3p-nova \
     --out json=results/8h-heavy-w3p-nova.json \
-    scripts/k6/ethereum-basics.js &
+    "$K6_SCRIPT" &
 fi
 
 # Node 6: w3p-orbit
@@ -100,7 +105,7 @@ if [ -z "$NODE_FILTER" ] || [ "$NODE_FILTER" == "w3p-orbit" ]; then
     --env EXTRA_TAGS=group=w3p,series=orbit \
     --tag node=w3p-orbit \
     --out json=results/8h-heavy-w3p-orbit.json \
-    scripts/k6/ethereum-basics.js &
+    "$K6_SCRIPT" &
 fi
 
 # Node 7: w3p-comet
@@ -112,7 +117,7 @@ if [ -z "$NODE_FILTER" ] || [ "$NODE_FILTER" == "w3p-comet" ]; then
     --env EXTRA_TAGS=group=w3p,series=comet \
     --tag node=w3p-comet \
     --out json=results/8h-heavy-w3p-comet.json \
-    scripts/k6/ethereum-basics.js &
+    "$K6_SCRIPT" &
 fi
 
 # Node 8: w3p-pulse
@@ -124,7 +129,7 @@ if [ -z "$NODE_FILTER" ] || [ "$NODE_FILTER" == "w3p-pulse" ]; then
     --env EXTRA_TAGS=group=w3p,series=pulse \
     --tag node=w3p-pulse \
     --out json=results/8h-heavy-w3p-pulse.json \
-    scripts/k6/ethereum-basics.js &
+    "$K6_SCRIPT" &
 fi
 
 # Node 9: w3p-halo
@@ -136,7 +141,7 @@ if [ -z "$NODE_FILTER" ] || [ "$NODE_FILTER" == "w3p-halo" ]; then
     --env EXTRA_TAGS=group=w3p,series=halo \
     --tag node=w3p-halo \
     --out json=results/8h-heavy-w3p-halo.json \
-    scripts/k6/ethereum-basics.js &
+    "$K6_SCRIPT" &
 fi
 
 # Node 10: w3p-vega
@@ -148,7 +153,7 @@ if [ -z "$NODE_FILTER" ] || [ "$NODE_FILTER" == "w3p-vega" ]; then
     --env EXTRA_TAGS=group=w3p,series=vega \
     --tag node=w3p-vega \
     --out json=results/8h-heavy-w3p-vega.json \
-    scripts/k6/ethereum-basics.js &
+    "$K6_SCRIPT" &
 fi
 
 # Node 11: w3p-luna
@@ -160,7 +165,7 @@ if [ -z "$NODE_FILTER" ] || [ "$NODE_FILTER" == "w3p-luna" ]; then
     --env EXTRA_TAGS=group=w3p,series=luna \
     --tag node=w3p-luna \
     --out json=results/8h-heavy-w3p-luna.json \
-    scripts/k6/ethereum-basics.js &
+    "$K6_SCRIPT" &
 fi
 
 # Node 12: w3p-atlas
@@ -172,7 +177,7 @@ if [ -z "$NODE_FILTER" ] || [ "$NODE_FILTER" == "w3p-atlas" ]; then
     --env EXTRA_TAGS=group=w3p,series=atlas \
     --tag node=w3p-atlas \
     --out json=results/8h-heavy-w3p-atlas.json \
-    scripts/k6/ethereum-basics.js &
+    "$K6_SCRIPT" &
 fi
 
 echo ""

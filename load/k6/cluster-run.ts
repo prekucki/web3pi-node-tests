@@ -13,7 +13,7 @@ interface RootConfig {
 
 async function main() {
   const configPath = process.env.CONFIG_PATH ?? "examples/geth.rpc.nodes.json";
-  const k6Script = process.env.K6_SCRIPT ?? "scripts/k6/ethereum-basics.js";
+  const k6Script = process.env.K6_SCRIPT ?? "load/k6/ethereum-basics.js";
   const stages = process.env.K6_STAGES;
   const baseTags = parseTags(process.env.K6_EXTRA_TAGS ?? "");
   const dryRun = process.env.DRY_RUN === "1";

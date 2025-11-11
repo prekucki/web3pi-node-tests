@@ -94,7 +94,7 @@ The freshness check is useful for:
 
 ## Integration with Load Tests
 
-The k6 load test script (`scripts/k6/ethereum-basics.js`) also includes a similar freshness check that fails individual test iterations when blocks are stale.
+The k6 load test script (`load/k6/ethereum-basics.js`) also includes a similar freshness check that fails individual test iterations when blocks are stale.
 
 ## Disabling Freshness Check
 

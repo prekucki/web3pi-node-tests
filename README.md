@@ -146,9 +146,11 @@ Two heuristics are computed automatically:
 
 Adjust these thresholds in code or downstream analytics as needed.
 
+For long-running burn-in procedures and operational tips, check [`load/LOAD_TEST_GUIDE.md`](load/LOAD_TEST_GUIDE.md). A deeper dive into the shared block freshness logic that powers both the agents and the k6 scenario lives in [`load/AGENT_FRESHNESS_CHECK.md`](load/AGENT_FRESHNESS_CHECK.md).
+
 ### Grafana Cloud k6 adaptation
 
-The `scripts/k6/ethereum-basics.js` script mirrors the Bun load scenario for use with Grafana Cloud k6 (or local k6 runs). It sweeps concurrency from `MIN_CONCURRENCY` to `MAX_CONCURRENCY`, executing five-step iterations at each level and exporting latency/error metrics compatible with Grafana dashboards.
+The `load/k6/ethereum-basics.js` script mirrors the Bun load scenario for use with Grafana Cloud k6 (or local k6 runs). It sweeps concurrency from `MIN_CONCURRENCY` to `MAX_CONCURRENCY`, executing five-step iterations at each level and exporting latency/error metrics compatible with Grafana dashboards. Refer to [`load/k6/README.md`](load/k6/README.md) for a directory-level overview and helper scripts.
 
 ```bash
 # Local run
@@ -157,12 +159,12 @@ MIN_CONCURRENCY=1 \
 MAX_CONCURRENCY=10 \
 ITERATIONS_PER_LEVEL=5 \
 STAGE_SPACING_SECONDS=25 \
-k6 run scripts/k6/ethereum-basics.js
+k6 run load/k6/ethereum-basics.js
 
 # Grafana Cloud k6 (requires K6_CLOUD_TOKEN)
 TARGET_URL=http://217.67.221.74:18545 \
 MAX_CONCURRENCY=30 \
-k6 cloud scripts/k6/ethereum-basics.js
+k6 cloud load/k6/ethereum-basics.js
 ```
 
 Tunables (environment variables):
@@ -189,7 +191,7 @@ To sweep every node in `examples/geth.rpc.nodes.json`, use the helper orchestrat
 CONFIG_PATH=examples/geth.rpc.nodes.json \
 K6_RUNNER=cloud \
 DRY_RUN=1 \
-bun run scripts/k6/cluster-run.ts
+bun run load/k6/cluster-run.ts
 
 # Execute sequentially (PARALLEL=1 for serialized runs)
 CONFIG_PATH=examples/geth.rpc.nodes.json \
@@ -198,7 +200,7 @@ K6_STAGES=1:30,5:60,10:60,15:60,20:60 \
 K6_EXTRA_TAGS=env=prod \
 K6_BIN=$(which k6) \
 PARALLEL=2 \
-bun run scripts/k6/cluster-run.ts
+bun run load/k6/cluster-run.ts
 ```
 
 Environment tweaks:
