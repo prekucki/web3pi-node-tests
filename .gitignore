@@ -5,6 +5,7 @@ bun.lockb
 
 # Builds / artifacts
 dist/
+web3pi-cli
 *.sqlite*
 
 # Environment
@@ -12,6 +13,7 @@ dist/
 .env.*
 
 # Load-testing outputs
+results/
 results/**/*.json
 results/**/*.txt
 
