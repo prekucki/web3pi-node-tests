@@ -1,0 +1,19 @@
+{
+  "name": "web3pi Node Status",
+  "short_name": "web3pi",
+  "description": "Monitor JSON-RPC nodes with availability, validity, freshness, and performance checks.",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#38bdf8",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "type": "image/svg+xml",
+      "sizes": "512x512",
+      "purpose": "any"
+    }
+  ]
+}

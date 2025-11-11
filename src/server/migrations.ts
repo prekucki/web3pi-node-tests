@@ -33,6 +33,20 @@ const MIGRATIONS: readonly Migration[] = [
       `CREATE INDEX IF NOT EXISTS idx_results_node_id_id ON results(node_id, id DESC);`,
     ],
   },
+  {
+    version: 2,
+    description: "Push subscription storage",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS push_subscriptions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        endpoint TEXT NOT NULL UNIQUE,
+        p256dh TEXT NOT NULL,
+        auth TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );`,
+      `CREATE INDEX IF NOT EXISTS idx_push_subscriptions_created_at ON push_subscriptions(created_at);`,
+    ],
+  },
 ];
 
 export function latestMigrationVersion(): number {

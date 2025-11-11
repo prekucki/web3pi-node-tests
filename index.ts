@@ -1,5 +1,8 @@
 import { runAgentCli } from "./src/agent/cli";
 import { runAggregatorCli } from "./src/server/cli";
+import { runLoadAgentCli } from "./src/load/agent-cli";
+import { runLoadServerCli } from "./src/load/server-cli";
+import { runLoadStartCli } from "./src/load/run-cli";
 
 async function main() {
   const [, , command, ...args] = Bun.argv;
@@ -10,6 +13,15 @@ async function main() {
       break;
     case "server":
       await runAggregatorCli(args);
+      break;
+    case "load-agent":
+      await runLoadAgentCli(args);
+      break;
+    case "load-server":
+      await runLoadServerCli(args);
+      break;
+    case "load-run":
+      await runLoadStartCli(args);
       break;
     case "help":
     case undefined:
@@ -25,9 +37,12 @@ async function main() {
 function printUsage() {
   console.log(`Usage: bun run index.ts <command> [options]
 Commands:
-  agent   Run a test agent that probes RPC nodes
-  server  Run the aggregator server to collect reports
-  help    Show this message
+  agent        Run a test agent that probes RPC nodes
+  server       Run the aggregation service to collect reports
+  load-agent   Run a load-testing agent that executes scenarios on demand
+  load-server  Run the load-test orchestrator server
+  load-run     Trigger a load-test run via the orchestrator HTTP API
+  help         Show this message
 `);
 }
 

@@ -1,6 +1,6 @@
 import { loadAgentConfig } from "../common/config";
 import type { AgentConfig, PerformanceRequestConfig } from "../common/config";
-import { nowIso, sleep } from "../common/utils";
+import { nowIso, sleep, Semaphore } from "../common/utils";
 import type { AgentIdentity, AgentReport, RpcTestResult, RpcNode } from "../common/types";
 import { runAllTests } from "../tests/rpc";
 
@@ -14,6 +14,7 @@ export interface AgentRunOptions {
   performanceRequest?: PerformanceRequestConfig;
   dryRun?: boolean;
   mergeTags?: Record<string, string>;
+  maxConcurrency?: number;
 }
 
 interface PreparedConfig extends AgentConfig {
@@ -75,9 +76,17 @@ async function runTestsForNode(
     ? { timeoutMs: config.validityTimeoutMs }
     : {};
 
+  const freshnessOptions = {
+    ...(config.freshnessTimeoutMs ? { timeoutMs: config.freshnessTimeoutMs } : {}),
+    ...(config.freshnessMaxBlockLatencySeconds
+      ? { maxBlockLatencySeconds: config.freshnessMaxBlockLatencySeconds }
+      : {}),
+  };
+
   return runAllTests(node, agent, {
     availability: availabilityOptions,
     validity: validityOptions,
+    freshness: freshnessOptions,
     performance: performanceOptions,
   });
 }
@@ -88,12 +97,16 @@ async function executeCycle(
 ): Promise<AgentReport> {
   const aggregatorUrl = options.aggregatorUrl ?? config.aggregatorUrl;
   const agent = mergeAgentIdentity(config.agent, options.mergeTags);
-  const results: RpcTestResult[] = [];
 
-  for (const node of config.nodes) {
-    const nodeResults = await runTestsForNode(node, agent, config, options);
-    results.push(...nodeResults);
-  }
+  const maxConcurrency = options.maxConcurrency ?? config.maxConcurrency ?? 3;
+  const semaphore = new Semaphore(maxConcurrency);
+
+  const allNodeResults = await Promise.all(
+    config.nodes.map((node) =>
+      semaphore.run(() => runTestsForNode(node, agent, config, options))
+    )
+  );
+  const results = allNodeResults.flat();
 
   const report: AgentReport = {
     agent,
@@ -115,6 +128,10 @@ async function executeCycle(
             : "";
         case "performance":
           return `avgLatency=${Number(result.latencyMs).toFixed(2)}ms`;
+        case "freshness":
+          return typeof metadata?.blockLatencySeconds === "number"
+            ? `blockLatency=${metadata.blockLatencySeconds}s`
+            : "";
         default:
           return "";
       }

@@ -20,7 +20,10 @@ export interface AgentConfig {
   nodes: RpcNode[];
   availabilityTimeoutMs?: number;
   validityTimeoutMs?: number;
+  freshnessTimeoutMs?: number;
+  freshnessMaxBlockLatencySeconds?: number;
   performance?: PerformanceTestConfig;
+  maxConcurrency?: number;
 }
 
 export async function loadAgentConfig(path: string): Promise<AgentConfig> {

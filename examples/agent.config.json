@@ -19,6 +19,8 @@
   ],
   "availabilityTimeoutMs": 5000,
   "validityTimeoutMs": 5000,
+  "freshnessTimeoutMs": 5000,
+  "freshnessMaxBlockLatencySeconds": 60,
   "performance": {
     "iterations": 5,
     "pauseBetweenMs": 500,

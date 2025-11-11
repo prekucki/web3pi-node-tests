@@ -7,6 +7,7 @@ import type {
   RpcTestResult,
   TestContext,
   ValidityResult,
+  FreshnessResult,
 } from "../common/types";
 import type { PerformanceRequestConfig } from "../common/config";
 import { loadJsonRpcPayload } from "./payloads";
@@ -31,6 +32,10 @@ interface AvailabilityOptions extends JsonRpcOptions {}
 
 interface ValidityOptions extends JsonRpcOptions {
   expectedChainId?: string;
+}
+
+interface FreshnessOptions extends JsonRpcOptions {
+  maxBlockLatencySeconds?: number;
 }
 
 interface PerformanceOptions extends JsonRpcOptions {
@@ -362,6 +367,91 @@ export async function runPerformanceTest(
   };
 }
 
+export async function runFreshnessTest(
+  node: RpcNode,
+  agent: AgentIdentity,
+  options: FreshnessOptions = {},
+): Promise<FreshnessResult> {
+  const context = buildContext(node, agent);
+  const startedAt = nowIso();
+  const maxBlockLatencySeconds = options.maxBlockLatencySeconds ?? 60;
+
+  try {
+    const response = await jsonRpcRequest<{ number: string; timestamp: string }>(
+      node.url,
+      "eth_getBlockByNumber",
+      ["latest", false],
+      options,
+    );
+    const completedAt = nowIso();
+
+    if (!response.response) {
+      return {
+        kind: "freshness",
+        context,
+        startedAt,
+        completedAt,
+        success: false,
+        error: response.status === 200
+          ? "Missing JSON-RPC response payload"
+          : `Unexpected HTTP status ${response.status} for eth_getBlockByNumber`,
+      };
+    }
+
+    const block = response.response.result;
+    if (!block || !block.timestamp) {
+      return {
+        kind: "freshness",
+        context,
+        startedAt,
+        completedAt,
+        success: false,
+        error: "Block timestamp not found in response",
+      };
+    }
+
+    const blockTimestamp = parseInt(block.timestamp, 16);
+    const currentTimestamp = Math.floor(Date.now() / 1000);
+    const blockLatencySeconds = currentTimestamp - blockTimestamp;
+    const blockNumber = block.number;
+
+    const success = blockLatencySeconds <= maxBlockLatencySeconds;
+
+    return {
+      kind: "freshness",
+      context,
+      startedAt,
+      completedAt,
+      success,
+      blockNumber,
+      blockTimestamp,
+      currentTimestamp,
+      blockLatencySeconds,
+      metadata: {
+        blockNumber,
+        blockTimestamp,
+        currentTimestamp,
+        blockLatencySeconds,
+        maxBlockLatencySeconds,
+        latencyMs: Number(response.latencyMs.toFixed(2)),
+      },
+      error: success
+        ? undefined
+        : `Block is stale: ${blockLatencySeconds}s behind (max ${maxBlockLatencySeconds}s)`,
+    };
+  } catch (error) {
+    const completedAt = nowIso();
+    return {
+      kind: "freshness",
+      context,
+      startedAt,
+      completedAt,
+      success: false,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
 export async function runAllTests(
   node: RpcNode,
   agent: AgentIdentity,
@@ -369,6 +459,7 @@ export async function runAllTests(
     availability?: AvailabilityOptions | false;
     validity?: ValidityOptions | false;
     performance?: PerformanceOptions | false;
+    freshness?: FreshnessOptions | false;
   } = {},
 ): Promise<RpcTestResult[]> {
   const results: RpcTestResult[] = [];
@@ -387,6 +478,14 @@ export async function runAllTests(
         ? options.validity
         : {};
     results.push(await runValidityTest(node, agent, validityOptions));
+  }
+
+  if (options.freshness !== false) {
+    const freshnessOptions =
+      options.freshness && typeof options.freshness === "object"
+        ? options.freshness
+        : {};
+    results.push(await runFreshnessTest(node, agent, freshnessOptions));
   }
 
   if (options.performance !== false && options.performance !== undefined) {

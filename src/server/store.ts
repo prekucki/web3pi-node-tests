@@ -18,8 +18,8 @@ function getNodeKey(result: RpcTestResult): string {
 
 export interface AggregatorStore {
   ingest(report: AgentReport): void;
-  getSnapshot(): AggregatorSnapshot;
-  getNodeStatus(nodeId: string): AggregatedNodeStatus | undefined;
+  getSnapshot(options?: { limitPerNode?: number }): AggregatorSnapshot;
+  getNodeStatus(nodeId: string, options?: { limitPerNode?: number }): AggregatedNodeStatus | undefined;
   close(): void;
 }
 
@@ -65,23 +65,31 @@ export class InMemoryAggregatorStore implements AggregatorStore {
     }
   }
 
-  getSnapshot(): AggregatorSnapshot {
+  getSnapshot(options: { limitPerNode?: number } = {}): AggregatorSnapshot {
+    const limit = this.resolveLimit(options.limitPerNode);
     return {
       nodes: Array.from(this.nodeMap.values()).map((node) => ({
         ...node,
-        results: [...node.results],
+        results: node.results.slice(0, limit),
       })),
     };
   }
 
-  getNodeStatus(nodeId: string): AggregatedNodeStatus | undefined {
+  getNodeStatus(nodeId: string, options: { limitPerNode?: number } = {}): AggregatedNodeStatus | undefined {
     const status = this.nodeMap.get(nodeId);
     if (!status) return undefined;
-    return { ...status, results: [...status.results] };
+    const limit = this.resolveLimit(options.limitPerNode);
+    return { ...status, results: status.results.slice(0, limit) };
   }
 
   close() {
     this.nodeMap.clear();
+  }
+
+  private resolveLimit(limit?: number): number {
+    if (limit === undefined) return this.historyLimit;
+    if (!Number.isFinite(limit) || limit <= 0) return this.historyLimit;
+    return Math.min(this.historyLimit, Math.floor(limit));
   }
 }
 
@@ -151,7 +159,8 @@ export class SqliteAggregatorStore implements AggregatorStore {
     this.ingestTx(report);
   }
 
-  getSnapshot(): AggregatorSnapshot {
+  getSnapshot(options: { limitPerNode?: number } = {}): AggregatorSnapshot {
+    const limit = this.resolveLimit(options.limitPerNode);
     const rows = this.db
       .query<NodeRow, []>(`SELECT node_id, node_json, last_updated FROM nodes ORDER BY last_updated DESC`)
       .all();
@@ -161,7 +170,7 @@ export class SqliteAggregatorStore implements AggregatorStore {
           .query<ResultRow, [string, number]>(
             `SELECT result_json FROM results WHERE node_id = ? ORDER BY id DESC LIMIT ?`,
           )
-          .all(row.node_id, this.historyLimit)
+          .all(row.node_id, limit)
           .map((r) => JSON.parse(r.result_json) as RpcTestResult);
         return {
           node: JSON.parse(row.node_json) as AggregatedNodeStatus["node"],
@@ -172,16 +181,17 @@ export class SqliteAggregatorStore implements AggregatorStore {
     };
   }
 
-  getNodeStatus(nodeId: string): AggregatedNodeStatus | undefined {
+  getNodeStatus(nodeId: string, options: { limitPerNode?: number } = {}): AggregatedNodeStatus | undefined {
     const nodeRow = this.db
       .query<NodeRow, [string]>(`SELECT node_id, node_json, last_updated FROM nodes WHERE node_id = ?`)
       .get(nodeId);
     if (!nodeRow) return undefined;
+    const limit = this.resolveLimit(options.limitPerNode);
     const results = this.db
       .query<ResultRow, [string, number]>(
         `SELECT result_json FROM results WHERE node_id = ? ORDER BY id DESC LIMIT ?`,
       )
-      .all(nodeId, this.historyLimit)
+      .all(nodeId, limit)
       .map((r) => JSON.parse(r.result_json) as RpcTestResult);
     return {
       node: JSON.parse(nodeRow.node_json) as AggregatedNodeStatus["node"],
@@ -195,6 +205,12 @@ export class SqliteAggregatorStore implements AggregatorStore {
     this.insertResult.finalize();
     this.pruneResults.finalize();
     this.db.close();
+  }
+
+  private resolveLimit(limit?: number): number {
+    if (limit === undefined) return this.historyLimit;
+    if (!Number.isFinite(limit) || limit <= 0) return this.historyLimit;
+    return Math.min(this.historyLimit, Math.floor(limit));
   }
 }
 

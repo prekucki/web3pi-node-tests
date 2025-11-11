@@ -173,6 +173,24 @@ export async function runAgentCli(argv: string[]) {
         applyTag(tags, value);
         break;
       }
+      case arg === "--max-concurrency": {
+        const value = takeNextValue("--max-concurrency requires a value");
+        const parsed = Number.parseInt(value, 10);
+        if (Number.isNaN(parsed) || parsed < 1) {
+          throw new Error("--max-concurrency must be a positive integer");
+        }
+        options.maxConcurrency = parsed;
+        break;
+      }
+      case arg.startsWith("--max-concurrency="): {
+        const value = parseInlineValue("--max-concurrency requires a value");
+        const parsed = Number.parseInt(value, 10);
+        if (Number.isNaN(parsed) || parsed < 1) {
+          throw new Error("--max-concurrency must be a positive integer");
+        }
+        options.maxConcurrency = parsed;
+        break;
+      }
       default: {
         throw new Error(`Unknown argument: ${arg}`);
       }
@@ -218,6 +236,7 @@ Options:
   --performance-method <name>   Override the RPC method for the performance request
   --performance-label <label>   Human label for performance metadata/UI
   --no-performance              Explicitly disable performance test
+  --max-concurrency <n>         Max concurrent node tests (default: 3)
   --dry-run                     Skip submitting results to aggregator
   --tag key=value               Add/override agent tag (repeatable)
   --help                        Show this message

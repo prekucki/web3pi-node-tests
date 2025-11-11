@@ -17,7 +17,7 @@ export interface TestContext {
   requestedAt: string; // ISO timestamp
 }
 
-export type RpcTestKind = "availability" | "validity" | "performance";
+export type RpcTestKind = "availability" | "validity" | "performance" | "freshness";
 
 export interface BaseTestResult {
   kind: RpcTestKind;
@@ -51,10 +51,19 @@ export interface PerformanceResult extends BaseTestResult {
   percentileLatencies?: Record<string, number>;
 }
 
+export interface FreshnessResult extends BaseTestResult {
+  kind: "freshness";
+  blockNumber?: string;
+  blockTimestamp?: number;
+  currentTimestamp?: number;
+  blockLatencySeconds?: number;
+}
+
 export type RpcTestResult =
   | AvailabilityResult
   | ValidityResult
-  | PerformanceResult;
+  | PerformanceResult
+  | FreshnessResult;
 
 export interface AggregatedNodeStatus {
   node: RpcNode;

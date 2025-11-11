@@ -3,6 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0b1220" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon.svg" />
     <title>web3pi Node Status</title>
     <style>
       :root {
@@ -52,6 +56,34 @@
         color: var(--muted);
         display: flex;
         gap: 16px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+
+      .notify-button {
+        border: 1px solid rgba(56, 189, 248, 0.45);
+        background: rgba(56, 189, 248, 0.12);
+        color: var(--accent);
+        border-radius: 8px;
+        padding: 6px 12px;
+        font-size: 13px;
+        cursor: pointer;
+        transition: background 0.2s ease, border-color 0.2s ease;
+      }
+
+      .notify-button:hover:not(:disabled) {
+        background: rgba(56, 189, 248, 0.2);
+        border-color: rgba(56, 189, 248, 0.65);
+      }
+
+      .notify-button:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+
+      .notify-status {
+        font-size: 13px;
+        color: var(--text-dim);
       }
 
       main {
@@ -356,7 +388,11 @@
       </div>
       <div class="meta">
         <span id="updated-at">Fetching…</span>
-        <a class="external-link" href="/status.json" target="_blank" rel="noopener">Raw JSON</a>
+        <span id="limit-note">Showing last 200 results per node</span>
+        <span id="offline-indicator" class="notify-status" style="display: none;"></span>
+        <button id="notification-toggle" class="notify-button" type="button">Enable notifications</button>
+        <span id="notification-status" class="notify-status"></span>
+        <a class="external-link" href="/status.json?limit=full" target="_blank" rel="noopener">Raw JSON (full)</a>
       </div>
     </header>
 
@@ -379,6 +415,22 @@
 
     <script>
       const REFRESH_INTERVAL = 10_000;
+      const SUMMARY_RESULTS_LIMIT = 200;
+      const limitNoteEl = document.getElementById("limit-note");
+      if (limitNoteEl) {
+        limitNoteEl.textContent = `Showing last ${SUMMARY_RESULTS_LIMIT} results per node`;
+      }
+      const STALE_THRESHOLD_MS = 15 * 60 * 1000;
+      const NOTIFICATION_STREAK_THRESHOLD = 5;
+      const NOTIFICATIONS_STORAGE_KEY = "web3pi-status-notifications";
+      const notificationToggle = document.getElementById("notification-toggle");
+      const notificationStatusEl = document.getElementById("notification-status");
+      const offlineIndicator = document.getElementById("offline-indicator");
+      const SNAPSHOT_STORAGE_KEY = "web3pi-last-snapshot";
+      const SNAPSHOT_META_STORAGE_KEY = "web3pi-last-snapshot-meta";
+      const notificationsSupported = typeof Notification !== "undefined";
+      let notificationsEnabled = false;
+      const nodeEventState = new Map();
       const summaryEl = document.getElementById("summary");
       const nodesSection = document.getElementById("nodes");
       const template = document.getElementById("node-template");
@@ -396,22 +448,68 @@
         minute: "2-digit",
       });
       let refreshTimer;
+      const PUSH_SUPPORTED = "serviceWorker" in navigator && "PushManager" in window;
+      let serviceWorkerRegistrationPromise = null;
+      let vapidPublicKeyCache = null;
+      let pushSubscriptionActive = false;
+      let currentPushEndpoint = null;
+
+      initializeNotifications();
 
       async function fetchSnapshot() {
-        const res = await fetch(`/status.json?ts=${Date.now()}`);
-        if (!res.ok) {
-          throw new Error(`Failed to load status: ${res.status}`);
+        const requestUrl = `/status.json?limit=${SUMMARY_RESULTS_LIMIT}&ts=${Date.now()}`;
+        try {
+          const res = await fetch(requestUrl, { cache: "no-store" });
+          if (!res.ok) {
+            throw new Error(`Failed to load status: ${res.status}`);
+          }
+          const snapshot = await res.json();
+          saveSnapshotToStorage(snapshot);
+          return { snapshot, fromCache: false, cachedAt: Date.now() };
+        } catch (networkError) {
+          const cached = loadSnapshotFromStorage();
+          if (cached) {
+            return { snapshot: cached.snapshot, fromCache: true, cachedAt: cached.cachedAt };
+          }
+          throw networkError;
         }
-        return res.json();
+      }
+
+      function saveSnapshotToStorage(snapshot) {
+        try {
+          localStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(snapshot));
+          localStorage.setItem(
+            SNAPSHOT_META_STORAGE_KEY,
+            JSON.stringify({ cachedAt: Date.now() }),
+          );
+        } catch (error) {
+          console.warn("Unable to persist snapshot", error);
+        }
+      }
+
+      function loadSnapshotFromStorage() {
+        try {
+          const rawSnapshot = localStorage.getItem(SNAPSHOT_STORAGE_KEY);
+          if (!rawSnapshot) return null;
+          const snapshot = JSON.parse(rawSnapshot);
+          const metaRaw = localStorage.getItem(SNAPSHOT_META_STORAGE_KEY);
+          const cachedAt = metaRaw ? JSON.parse(metaRaw)?.cachedAt ?? null : null;
+          return { snapshot, cachedAt };
+        } catch (error) {
+          console.warn("Unable to restore cached snapshot", error);
+          return null;
+        }
       }
 
       function classifyNode(results) {
         const availability = results.find((r) => r.kind === "availability");
         const validity = results.find((r) => r.kind === "validity");
+        const freshness = results.find((r) => r.kind === "freshness");
         const performance = results.find((r) => r.kind === "performance");
 
         if (availability && !availability.success) return "down";
         if (validity && !validity.success) return "degraded";
+        if (freshness && !freshness.success) return "degraded";
         if (performance && !performance.success) return "degraded";
         return "healthy";
       }
@@ -822,6 +920,36 @@
         };
       }
 
+      function renderFreshness(result) {
+        if (!result) {
+          return {
+            status: "warn",
+            html: `<div class="status-pill">
+                <div class="title">Freshness</div>
+                <div class="value"><span class="status-indicator warn"></span> No data</div>
+                <div class="meta">Awaiting block check</div>
+              </div>`
+          };
+        }
+
+        const indicator = statusIndicator(result.success);
+        const blockLatency = result.blockLatencySeconds;
+        const statusText = result.success ? "Fresh" : "Stale";
+        const latencyText = typeof blockLatency === "number"
+          ? `${blockLatency}s behind`
+          : "n/a";
+        const maxLatency = result.metadata?.maxBlockLatencySeconds ?? 60;
+
+        return {
+          status: result.success ? "ok" : "fail",
+          html: `<div class="status-pill">
+              <div class="title">Freshness</div>
+              <div class="value">${indicator}${statusText}</div>
+              <div class="meta">${latencyText} · max ${maxLatency}s</div>
+            </div>`
+        };
+      }
+
       function renderPerformance(result) {
         if (!result) {
           return {
@@ -870,16 +998,18 @@
         const results = nodeStatus.results ?? [];
         const card = template.content.firstElementChild.cloneNode(true);
 
-        card.querySelector(".node-id").innerHTML = `${nodeData.id} <span class="badge">${formatTimeAgo(nodeStatus.lastUpdated)}</span>`;
+        const nodeIdEl = card.querySelector(".node-id");
+        nodeIdEl.innerHTML = `<a href="/node/${encodeURIComponent(nodeData.id)}" style="color: var(--accent); text-decoration: none; cursor: pointer;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">${nodeData.id}</a> <span class="badge">${formatTimeAgo(nodeStatus.lastUpdated)}</span>`;
         card.querySelector(".node-url").textContent = nodeData.url;
         card.querySelector(".labels").innerHTML = createLabelBadges(nodeData.labels);
 
         const availability = renderAvailability(results.find((r) => r.kind === "availability"));
         const validity = renderValidity(results.find((r) => r.kind === "validity"));
+        const freshness = renderFreshness(results.find((r) => r.kind === "freshness"));
         const performance = renderPerformance(results.find((r) => r.kind === "performance"));
 
         const statusRow = card.querySelector(".status-row");
-        statusRow.innerHTML = [availability.html, validity.html, performance.html].join("");
+        statusRow.innerHTML = [availability.html, validity.html, freshness.html, performance.html].join("");
 
         const detail = card.querySelector(".detail");
         detail.innerHTML = "";
@@ -925,12 +1055,12 @@
           <div class="summary-card">
             <div class="label">Healthy</div>
             <div class="value" style="color: var(--success)">${counts.healthy}</div>
-            <div class="delta">Passing availability + validity</div>
+            <div class="delta">Passing all checks</div>
           </div>
           <div class="summary-card">
             <div class="label">Degraded</div>
             <div class="value" style="color: var(--warning)">${counts.degraded}</div>
-            <div class="delta">Needs attention (validity/perf)</div>
+            <div class="delta">Validity/freshness/perf issues</div>
           </div>
           <div class="summary-card">
             <div class="label">Down</div>
@@ -942,39 +1072,753 @@
       function renderNodes(snapshot) {
         const nodes = snapshot.nodes ?? [];
         if (nodes.length === 0) {
+          nodeEventState.clear();
           nodesSection.innerHTML = `<div class="empty-state">No reports yet. Start an agent to populate metrics.</div>`;
           return;
         }
 
-        const sorted = [...nodes].sort((a, b) => a.node.id.localeCompare(b.node.id));
+        const sorted = [...nodes].sort((a, b) => {
+          const aId = getNodeIdentifier(a) ?? "";
+          const bId = getNodeIdentifier(b) ?? "";
+          return aId.localeCompare(bId);
+        });
         const container = document.createElement("div");
         container.id = "nodes-container";
+        const activeNodeIds = new Set();
         sorted.forEach((node) => {
+          const nodeKey = getNodeIdentifier(node);
+          if (nodeKey) {
+            activeNodeIds.add(nodeKey);
+          }
+          evaluateNodeNotifications(node);
           container.appendChild(renderNode(node));
         });
+        cleanupNodeEventState(activeNodeIds);
         nodesSection.innerHTML = "";
         nodesSection.appendChild(container);
       }
 
-      function updateTimestamp(snapshot) {
-        const latest = snapshot.nodes?.[0]?.lastUpdated;
-        if (latest) {
-          updatedAtEl.textContent = `Last update ${formatTimeAgo(latest)}`;
+      function getNodeIdentifier(nodeStatus) {
+        if (!nodeStatus?.node) return undefined;
+        if (typeof nodeStatus.node.id === "string" && nodeStatus.node.id.length > 0) {
+          return nodeStatus.node.id;
+        }
+        if (typeof nodeStatus.node.url === "string" && nodeStatus.node.url.length > 0) {
+          return nodeStatus.node.url;
+        }
+        return undefined;
+      }
+
+      function evaluateNodeNotifications(nodeStatus) {
+        const nodeId = getNodeIdentifier(nodeStatus);
+        if (!nodeId) return;
+
+        const currentStatus = classifyNode(nodeStatus.results ?? []);
+        const state =
+          nodeEventState.get(nodeId) ??
+          {
+            status: currentStatus,
+            initialized: false,
+            noTestAlertActive: false,
+            lastUpdatedMs: undefined,
+            lastAvailabilityTimestamp: undefined,
+            lastFreshnessTimestamp: undefined,
+            availability: {
+              lastStatus: undefined,
+              successStreak: 0,
+              failureStreak: 0,
+            },
+            freshness: {
+              lastStatus: undefined,
+              successStreak: 0,
+              failureStreak: 0,
+              staleNotified: false,
+            },
+          };
+
+        if (!state.availability) {
+          state.availability = {
+            lastStatus: undefined,
+            successStreak: 0,
+            failureStreak: 0,
+          };
+        }
+        if (!state.freshness) {
+          state.freshness = {
+            lastStatus: undefined,
+            successStreak: 0,
+            failureStreak: 0,
+            staleNotified: false,
+          };
+        }
+
+        const availabilityInsights = analyzeAvailability(nodeStatus.results ?? []);
+        const freshnessInsights = analyzeFreshness(nodeStatus.results ?? []);
+        const now = Date.now();
+        const lastUpdatedMs = Date.parse(nodeStatus.lastUpdated ?? "");
+        const hasLastUpdated = Number.isFinite(lastUpdatedMs);
+        const stale = hasLastUpdated && now - lastUpdatedMs > STALE_THRESHOLD_MS;
+        const nodeLabel = nodeStatus.node?.id ?? nodeStatus.node?.url ?? nodeId;
+
+        const availabilityStatus = availabilityInsights.latest
+          ? availabilityInsights.latest.success === false
+            ? "failure"
+            : "success"
+          : undefined;
+        const freshnessStatus = freshnessInsights.latest
+          ? freshnessInsights.latest.success === false
+            ? "failure"
+            : "success"
+          : undefined;
+
+        const availabilityState = state.availability;
+        const freshnessState = state.freshness;
+
+        if (typeof availabilityState.successStreak !== "number") availabilityState.successStreak = 0;
+        if (typeof availabilityState.failureStreak !== "number") availabilityState.failureStreak = 0;
+        if (typeof freshnessState.successStreak !== "number") freshnessState.successStreak = 0;
+        if (typeof freshnessState.failureStreak !== "number") freshnessState.failureStreak = 0;
+        if (typeof freshnessState.staleNotified !== "boolean") freshnessState.staleNotified = false;
+
+        const prevAvailabilityStatus = availabilityState.lastStatus;
+        const prevFreshnessStatus = freshnessState.lastStatus;
+
+        if (availabilityStatus === "success") {
+          availabilityState.successStreak = prevAvailabilityStatus === "success"
+            ? availabilityState.successStreak + 1
+            : 1;
+          availabilityState.failureStreak = 0;
+        } else if (availabilityStatus === "failure") {
+          availabilityState.failureStreak = prevAvailabilityStatus === "failure"
+            ? availabilityState.failureStreak + 1
+            : 1;
+          availabilityState.successStreak = 0;
         } else {
-          updatedAtEl.textContent = "Awaiting data…";
+          availabilityState.successStreak = 0;
+          availabilityState.failureStreak = 0;
+        }
+
+        if (freshnessStatus === "success") {
+          freshnessState.successStreak = prevFreshnessStatus === "success"
+            ? freshnessState.successStreak + 1
+            : 1;
+          freshnessState.failureStreak = 0;
+          freshnessState.staleNotified = false;
+        } else if (freshnessStatus === "failure") {
+          freshnessState.failureStreak = prevFreshnessStatus === "failure"
+            ? freshnessState.failureStreak + 1
+            : 1;
+          freshnessState.successStreak = 0;
+        } else {
+          freshnessState.successStreak = 0;
+          freshnessState.failureStreak = 0;
+        }
+
+        if (state.initialized && shouldDispatchLocally()) {
+          if (
+            availabilityStatus === "failure" &&
+            prevAvailabilityStatus !== "failure" &&
+            availabilityInsights.successesBeforeFailure > NOTIFICATION_STREAK_THRESHOLD
+          ) {
+            const detailParts = [];
+            if (typeof availabilityInsights.latest?.httpStatus === "number") {
+              detailParts.push(`HTTP ${availabilityInsights.latest.httpStatus}`);
+            }
+            const latencyMs =
+              typeof availabilityInsights.latest?.metadata?.latencyMs === "number"
+                ? Number(availabilityInsights.latest.metadata.latencyMs)
+                : undefined;
+            if (typeof latencyMs === "number" && !Number.isNaN(latencyMs)) {
+              detailParts.push(`${Math.round(latencyMs)} ms`);
+            }
+            const detailText = detailParts.length ? ` Last response: ${detailParts.join(" · ")}.` : "";
+            dispatchNotification(
+              `Node ${nodeLabel} down`,
+              `Availability failing after ${availabilityInsights.successesBeforeFailure} successful checks.${detailText}`,
+              `node-down-${nodeId}`,
+            );
+          }
+
+          if (
+            availabilityStatus === "success" &&
+            prevAvailabilityStatus === "failure" &&
+            availabilityInsights.failuresBeforeSuccess > NOTIFICATION_STREAK_THRESHOLD &&
+            availabilityInsights.consecutiveSuccesses > 0
+          ) {
+            const latencyMs =
+              typeof availabilityInsights.latest?.metadata?.latencyMs === "number"
+                ? Number(availabilityInsights.latest.metadata.latencyMs)
+                : undefined;
+            const latencyText = typeof latencyMs === "number" && !Number.isNaN(latencyMs) ? `${Math.round(latencyMs)} ms` : null;
+            const detailText = latencyText ? ` Latest latency ${latencyText}.` : "";
+            dispatchNotification(
+              `Node ${nodeLabel} recovered`,
+              `Availability restored after ${availabilityInsights.failuresBeforeSuccess} failed checks.${detailText}`,
+              `node-up-${nodeId}`,
+            );
+          }
+
+          if (
+            freshnessStatus === "failure" &&
+            prevFreshnessStatus !== "failure" &&
+            freshnessInsights.successesBeforeFailure > NOTIFICATION_STREAK_THRESHOLD &&
+            !freshnessState.staleNotified
+          ) {
+            const blockLag = freshnessInsights.latest?.blockLatencySeconds;
+            const maxLatency = freshnessInsights.latest?.metadata?.maxBlockLatencySeconds;
+            const detailParts = [];
+            if (typeof blockLag === "number") {
+              detailParts.push(`${Math.round(blockLag)}s behind`);
+            }
+            if (typeof maxLatency === "number") {
+              detailParts.push(`limit ${Math.round(maxLatency)}s`);
+            }
+            const detail = detailParts.length ? ` (${detailParts.join(" · ")})` : "";
+            dispatchNotification(
+              `Node ${nodeLabel} freshness stale`,
+              `Block freshness failing after ${freshnessInsights.successesBeforeFailure} fresh checks${detail}.`,
+              `freshness-stale-${nodeId}`,
+            );
+            freshnessState.staleNotified = true;
+          }
+
+          if (
+            freshnessStatus === "success" &&
+            prevFreshnessStatus === "failure" &&
+            freshnessInsights.failuresBeforeSuccess > NOTIFICATION_STREAK_THRESHOLD &&
+            freshnessInsights.consecutiveSuccesses > 0
+          ) {
+            const blockLag = freshnessInsights.latest?.blockLatencySeconds;
+            const detail = typeof blockLag === "number" ? ` Latest lag ${Math.round(blockLag)}s.` : "";
+            dispatchNotification(
+              `Node ${nodeLabel} freshness recovered`,
+              `Blocks back in sync after ${freshnessInsights.failuresBeforeSuccess} stale checks.${detail}`,
+              `freshness-fresh-${nodeId}`,
+            );
+            freshnessState.staleNotified = false;
+          }
+        }
+
+        if (state.initialized && stale) {
+          const alreadyAlerted = state.noTestAlertActive === true;
+          if (!alreadyAlerted && shouldDispatchLocally()) {
+            const formatted = hasLastUpdated ? formatNotificationTime(lastUpdatedMs) : "unknown";
+            dispatchNotification(
+              `No recent tests for ${nodeLabel}`,
+              `No new reports in the last 15 minutes. Last update ${formatted}.`,
+              `node-stale-${nodeId}`,
+            );
+          }
+          state.noTestAlertActive = true;
+        } else if (!stale) {
+          state.noTestAlertActive = false;
+        }
+
+        state.status = currentStatus;
+        if (hasLastUpdated) {
+          state.lastUpdatedMs = lastUpdatedMs;
+        }
+        if (availabilityInsights.latestTimestamp != null) {
+          state.lastAvailabilityTimestamp = availabilityInsights.latestTimestamp;
+        }
+        if (freshnessInsights.latestTimestamp != null) {
+          state.lastFreshnessTimestamp = freshnessInsights.latestTimestamp;
+        }
+        availabilityState.lastStatus = availabilityStatus ?? prevAvailabilityStatus;
+        freshnessState.lastStatus = freshnessStatus ?? prevFreshnessStatus;
+        state.availability = availabilityState;
+        state.freshness = freshnessState;
+        state.initialized = true;
+        nodeEventState.set(nodeId, state);
+      }
+
+      function analyzeAvailability(results) {
+        const entries = (results ?? [])
+          .filter((result) => result.kind === "availability")
+          .map((result) => {
+            const timestamp = getResultTimestamp(result);
+            return {
+              result,
+              timestampNumeric: typeof timestamp === "number" && !Number.isNaN(timestamp) ? timestamp : 0,
+              originalTimestamp: typeof timestamp === "number" && !Number.isNaN(timestamp) ? timestamp : null,
+            };
+          })
+          .sort((a, b) => b.timestampNumeric - a.timestampNumeric);
+
+        if (entries.length === 0) {
+          return {
+            latest: undefined,
+            latestTimestamp: null,
+            consecutiveFailures: 0,
+            consecutiveSuccesses: 0,
+            successesBeforeFailure: 0,
+            failuresBeforeSuccess: 0,
+          };
+        }
+
+        const latestEntry = entries[0];
+        let consecutiveFailures = 0;
+        let consecutiveSuccesses = 0;
+        let successesBeforeFailure = 0;
+        let failuresBeforeSuccess = 0;
+
+        if (latestEntry.result.success === false) {
+          for (const entry of entries) {
+            if (entry.result.success === false) {
+              consecutiveFailures += 1;
+            } else {
+              break;
+            }
+          }
+          for (let i = consecutiveFailures; i < entries.length; i += 1) {
+            const entry = entries[i];
+            if (entry.result.success !== false) {
+              successesBeforeFailure += 1;
+            } else {
+              break;
+            }
+          }
+        } else {
+          for (const entry of entries) {
+            if (entry.result.success !== false) {
+              consecutiveSuccesses += 1;
+            } else {
+              break;
+            }
+          }
+          for (let i = consecutiveSuccesses; i < entries.length; i += 1) {
+            const entry = entries[i];
+            if (entry.result.success === false) {
+              failuresBeforeSuccess += 1;
+            } else {
+              break;
+            }
+          }
+        }
+
+        return {
+          latest: latestEntry.result,
+          latestTimestamp: latestEntry.originalTimestamp,
+          consecutiveFailures,
+          consecutiveSuccesses,
+          successesBeforeFailure,
+          failuresBeforeSuccess,
+        };
+      }
+
+      function analyzeFreshness(results) {
+        const entries = (results ?? [])
+          .filter((result) => result.kind === "freshness")
+          .map((result) => {
+            const timestamp = getResultTimestamp(result);
+            return {
+              result,
+              timestampNumeric: typeof timestamp === "number" && !Number.isNaN(timestamp) ? timestamp : 0,
+              originalTimestamp: typeof timestamp === "number" && !Number.isNaN(timestamp) ? timestamp : null,
+            };
+          })
+          .sort((a, b) => b.timestampNumeric - a.timestampNumeric);
+
+        if (entries.length === 0) {
+          return {
+            latest: undefined,
+            latestTimestamp: null,
+            consecutiveFailures: 0,
+            consecutiveSuccesses: 0,
+            successesBeforeFailure: 0,
+            failuresBeforeSuccess: 0,
+          };
+        }
+
+        const latestEntry = entries[0];
+        let consecutiveFailures = 0;
+        let consecutiveSuccesses = 0;
+        let successesBeforeFailure = 0;
+        let failuresBeforeSuccess = 0;
+
+        if (latestEntry.result.success === false) {
+          for (const entry of entries) {
+            if (entry.result.success === false) {
+              consecutiveFailures += 1;
+            } else {
+              break;
+            }
+          }
+          for (let i = consecutiveFailures; i < entries.length; i += 1) {
+            const entry = entries[i];
+            if (entry.result.success !== false) {
+              successesBeforeFailure += 1;
+            } else {
+              break;
+            }
+          }
+        } else {
+          for (const entry of entries) {
+            if (entry.result.success !== false) {
+              consecutiveSuccesses += 1;
+            } else {
+              break;
+            }
+          }
+          for (let i = consecutiveSuccesses; i < entries.length; i += 1) {
+            const entry = entries[i];
+            if (entry.result.success === false) {
+              failuresBeforeSuccess += 1;
+            } else {
+              break;
+            }
+          }
+        }
+
+        return {
+          latest: latestEntry.result,
+          latestTimestamp: latestEntry.originalTimestamp,
+          consecutiveFailures,
+          consecutiveSuccesses,
+          successesBeforeFailure,
+          failuresBeforeSuccess,
+        };
+      }
+
+      function cleanupNodeEventState(activeIds) {
+        nodeEventState.forEach((_, key) => {
+          if (!activeIds.has(key)) {
+            nodeEventState.delete(key);
+          }
+        });
+      }
+
+      function initializeNotifications() {
+        if (!notificationToggle) return;
+        if (!notificationsSupported) {
+          notificationToggle.disabled = true;
+          updateNotificationControls("Notifications not supported in this browser");
+          return;
+        }
+
+        let storedEnabled = false;
+        try {
+          storedEnabled = localStorage.getItem(NOTIFICATIONS_STORAGE_KEY) === "1";
+        } catch (error) {
+          console.warn("Unable to read notification preference", error);
+        }
+
+        updateNotificationControls();
+
+        notificationToggle.addEventListener("click", async () => {
+          if (!notificationsSupported) return;
+          if (notificationsEnabled || pushSubscriptionActive) {
+            await disableNotifications();
+          } else {
+            await enableNotifications();
+          }
+        });
+
+        if (storedEnabled) {
+          if (Notification.permission === "granted") {
+            void enableNotifications({ silent: true });
+          } else if (Notification.permission === "denied") {
+            updateNotificationControls("Notifications blocked in browser settings");
+            persistNotificationsPreference(false);
+          } else {
+            updateNotificationControls("Enable notifications to receive alerts");
+          }
+        }
+      }
+
+      async function enableNotifications(options = {}) {
+        const { silent = false } = options;
+        if (Notification.permission === "denied") {
+          updateNotificationControls("Notifications blocked in browser settings");
+          persistNotificationsPreference(false);
+          return;
+        }
+
+        if (Notification.permission !== "granted") {
+          try {
+            const permission = await Notification.requestPermission();
+            if (permission !== "granted") {
+              notificationsEnabled = false;
+              pushSubscriptionActive = false;
+              persistNotificationsPreference(false);
+              updateNotificationControls(permission === "denied" ? "Notifications blocked in browser settings" : "Notifications off");
+              return;
+            }
+          } catch (error) {
+            console.error("Failed to request notification permission", error);
+            notificationsEnabled = false;
+            pushSubscriptionActive = false;
+            persistNotificationsPreference(false);
+            updateNotificationControls("Unable to enable notifications");
+            return;
+          }
+        }
+
+        notificationsEnabled = true;
+        persistNotificationsPreference(true);
+
+        let pushActivated = false;
+        if (PUSH_SUPPORTED) {
+          try {
+            const subscription = await subscribeToPush();
+            if (subscription) {
+              pushActivated = true;
+              currentPushEndpoint = subscription.endpoint;
+            }
+          } catch (error) {
+            pushSubscriptionActive = false;
+            currentPushEndpoint = null;
+            if (!silent) {
+              console.warn("Failed to enable push notifications", error);
+              updateNotificationControls("Push delivery unavailable; will notify while this page is open");
+            } else {
+              updateNotificationControls();
+            }
+          }
+        }
+
+        if (!pushActivated) {
+          pushSubscriptionActive = false;
+          if (!silent) {
+            updateNotificationControls("Notifications active while page is open");
+          } else {
+            updateNotificationControls();
+          }
+        } else {
+          updateNotificationControls(silent ? undefined : "Push notifications active");
+        }
+      }
+
+      async function disableNotifications() {
+        notificationsEnabled = false;
+        persistNotificationsPreference(false);
+        await unsubscribeFromPush();
+        pushSubscriptionActive = false;
+        currentPushEndpoint = null;
+        updateNotificationControls("Notifications off");
+      }
+
+      function notificationsActive() {
+        return notificationsSupported && notificationsEnabled && Notification.permission === "granted";
+      }
+
+      function shouldDispatchLocally() {
+        return notificationsActive() && !pushSubscriptionActive;
+      }
+
+      function updateNotificationControls(message) {
+        if (!notificationToggle) return;
+        if (!notificationsSupported) {
+          notificationToggle.disabled = true;
+          notificationToggle.textContent = "Notifications unavailable";
+          if (notificationStatusEl) {
+            notificationStatusEl.textContent = message ?? "Not supported";
+          }
+          return;
+        }
+
+        const pushActive = pushSubscriptionActive && notificationsEnabled;
+        const localActive = shouldDispatchLocally();
+        const active = pushActive || localActive;
+
+        notificationToggle.disabled = false;
+        notificationToggle.textContent = active ? "Disable notifications" : "Enable notifications";
+        notificationToggle.setAttribute("aria-pressed", active ? "true" : "false");
+
+        if (notificationStatusEl) {
+          if (message) {
+            notificationStatusEl.textContent = message;
+          } else if (Notification.permission === "denied") {
+            notificationStatusEl.textContent = "Notifications blocked in browser settings";
+          } else if (pushActive) {
+            notificationStatusEl.textContent = "Push notifications active";
+          } else if (localActive) {
+            notificationStatusEl.textContent = "Notifications active while page is open";
+          } else {
+            notificationStatusEl.textContent = "Notifications off";
+          }
+        }
+      }
+
+      function persistNotificationsPreference(enabled) {
+        try {
+          if (enabled) {
+            localStorage.setItem(NOTIFICATIONS_STORAGE_KEY, "1");
+          } else {
+            localStorage.removeItem(NOTIFICATIONS_STORAGE_KEY);
+          }
+        } catch (error) {
+          console.warn("Unable to persist notification preference", error);
+        }
+      }
+
+      async function ensureServiceWorker() {
+        if (!PUSH_SUPPORTED) return null;
+        if (!serviceWorkerRegistrationPromise) {
+          serviceWorkerRegistrationPromise = navigator.serviceWorker
+            .register("/sw.js")
+            .catch((error) => {
+              console.error("Failed to register service worker", error);
+              return null;
+            });
+        }
+        const registration = await serviceWorkerRegistrationPromise;
+        if (!registration) return null;
+        if (navigator.serviceWorker) {
+          try {
+            return await navigator.serviceWorker.ready;
+          } catch (error) {
+            console.warn("Service worker not ready yet", error);
+          }
+        }
+        return registration;
+      }
+
+      async function fetchVapidPublicKey() {
+        if (vapidPublicKeyCache) return vapidPublicKeyCache;
+        const res = await fetch("/push/vapid-key");
+        if (!res.ok) {
+          throw new Error("Push notifications unavailable");
+        }
+        const json = await res.json();
+        if (!json || typeof json.publicKey !== "string") {
+          throw new Error("Invalid VAPID key response");
+        }
+        vapidPublicKeyCache = json.publicKey;
+        return vapidPublicKeyCache;
+      }
+
+      function urlBase64ToUint8Array(base64String) {
+        const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+        const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+        const rawData = atob(base64);
+        const outputArray = new Uint8Array(rawData.length);
+        for (let i = 0; i < rawData.length; ++i) {
+          outputArray[i] = rawData.charCodeAt(i);
+        }
+        return outputArray;
+      }
+
+      async function subscribeToPush() {
+        const registration = await ensureServiceWorker();
+        if (!registration) {
+          throw new Error("Service worker registration failed");
+        }
+
+        const vapidKey = await fetchVapidPublicKey();
+        const subscriptionOptions = {
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(vapidKey),
+        };
+
+        let subscription = await registration.pushManager.getSubscription();
+        if (!subscription) {
+          subscription = await registration.pushManager.subscribe(subscriptionOptions);
+        }
+
+        const response = await fetch("/push/subscribe", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ subscription }),
+        });
+        if (!response.ok) {
+          throw new Error(`Failed to register push subscription (${response.status})`);
+        }
+
+        pushSubscriptionActive = true;
+        return subscription;
+      }
+
+      async function unsubscribeFromPush() {
+        if (!PUSH_SUPPORTED) return;
+        const registration = await ensureServiceWorker();
+        const subscription = await registration?.pushManager.getSubscription();
+        if (!subscription) return;
+
+        try {
+          await fetch("/push/unsubscribe", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ endpoint: subscription.endpoint }),
+          });
+        } catch (error) {
+          console.warn("Failed to notify server about unsubscription", error);
+        }
+
+        try {
+          await subscription.unsubscribe();
+        } catch (error) {
+          console.warn("Failed to unsubscribe from push manager", error);
+        }
+      }
+
+      function dispatchNotification(title, body, tag) {
+        if (!shouldDispatchLocally()) return;
+        try {
+          const notification = new Notification(title, {
+            body,
+            tag,
+            timestamp: Date.now(),
+          });
+          notification.addEventListener("click", () => {
+            window.focus();
+          });
+        } catch (error) {
+          console.error("Failed to show notification", error);
+        }
+      }
+
+      function formatNotificationTime(timestamp) {
+        if (typeof timestamp !== "number" || Number.isNaN(timestamp)) {
+          return "unknown";
+        }
+        return dateTimeFormatter.format(new Date(timestamp));
+      }
+
+      function updateTimestamp(snapshot, options = {}) {
+        const latest = snapshot.nodes?.[0]?.lastUpdated;
+        const { fromCache = false, cachedAt = null } = options;
+        if (latest) {
+          let message = `Last update ${formatTimeAgo(latest)}`;
+          if (fromCache) {
+            message += " · offline snapshot";
+            if (cachedAt) {
+              message += ` (cached ${formatTimeAgo(new Date(cachedAt).toISOString())})`;
+            }
+          }
+          updatedAtEl.textContent = message;
+        } else {
+          updatedAtEl.textContent = fromCache ? "Offline snapshot" : "Awaiting data…";
+        }
+      }
+
+      function updateOfflineIndicator(active) {
+        if (!offlineIndicator) return;
+        if (active) {
+          offlineIndicator.textContent = "Offline snapshot";
+          offlineIndicator.style.display = "inline";
+        } else {
+          offlineIndicator.textContent = "";
+          offlineIndicator.style.display = "none";
         }
       }
 
       async function refresh() {
         try {
-          const snapshot = await fetchSnapshot();
+          const { snapshot, fromCache, cachedAt } = await fetchSnapshot();
           renderSummary(snapshot);
           renderNodes(snapshot);
-          updateTimestamp(snapshot);
+          updateTimestamp(snapshot, { fromCache, cachedAt });
+          updateOfflineIndicator(fromCache);
           scheduleNext();
         } catch (error) {
           nodesSection.innerHTML = `<div class="error-banner">${error.message}</div>`;
           summaryEl.innerHTML = "";
+          updateOfflineIndicator(false);
           scheduleNext(true);
         }
       }

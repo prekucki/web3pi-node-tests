@@ -1,0 +1,30 @@
+name: ethereum-basics
+description: |
+  Mixed JSON-RPC load scenario that fetches the latest block header, queries a USDT balance,
+  and replays the heavy eth_call payload.
+load:
+  minConcurrency: 1
+  maxConcurrency: 10
+  concurrencyStep: 1
+  iterationsPerLevel: 5
+  rampDelayMs: 200
+steps:
+  - name: latest-block
+    description: Fetch the latest block header without transaction bodies
+    method: eth_getBlockByNumber
+    params:
+      - latest
+      - false
+    timeoutMs: 5000
+  - name: usdt-balance
+    description: Query USDT balance for a well-known liquidity address
+    method: eth_call
+    params:
+      - to: "0xdAC17F958D2ee523a2206206994597C13D831ec7"
+        data: "0x70a08231000000000000000000000000feed000000000000000000000000000000000000"
+      - latest
+    timeoutMs: 7000
+  - name: heavy-eth-call
+    description: Execute the heavy eth_call payload to stress execution
+    payloadFile: ../data/heavy-eth-call.json
+    timeoutMs: 10000
