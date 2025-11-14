@@ -8,7 +8,10 @@
     "server": "bun run index.ts server",
     "help": "bun run index.ts help",
     "build:agent": "bun run scripts/build-agent.ts",
-    "build:agent:clean": "rm -rf dist"
+    "build:agent:clean": "rm -rf dist",
+    "build:dashboard": "bun run src/dashboard/build.ts",
+    "build:dashboard:prod": "bun run src/dashboard/build-production.ts --prod",
+    "build:dashboard:dev": "bun run src/dashboard/build-production.ts --dev"
   },
   "devDependencies": {
     "@types/bun": "latest"

@@ -8,6 +8,9 @@ dist/
 web3pi-cli
 *.sqlite*
 
+# Dashboard builds
+public/arkiv-dashboard.html
+
 # Environment
 .env
 .env.*

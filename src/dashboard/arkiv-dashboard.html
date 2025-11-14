@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0b1220" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <title>Arkiv Dashboard</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b1220;
+        --panel: #111a2d;
+        --panel-border: rgba(148, 163, 184, 0.15);
+        --text: #f8fafc;
+        --text-dim: #cbd5f5;
+        --accent: #38bdf8;
+        --success: #4ade80;
+        --warning: #facc15;
+        --danger: #f87171;
+        --muted: rgba(148, 163, 184, 0.8);
+        font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      }
+
+      body {
+        background: radial-gradient(circle at top, rgba(56, 189, 248, 0.1), transparent 50%),
+          var(--bg);
+        color: var(--text);
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+      }
+
+      header {
+        padding: 24px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 16px;
+        border-bottom: 1px solid var(--panel-border);
+      }
+
+      header h1 {
+        margin: 0;
+        font-size: clamp(24px, 3vw, 32px);
+        letter-spacing: -0.02em;
+      }
+
+      header .meta {
+        font-size: 14px;
+        color: var(--muted);
+        display: flex;
+        gap: 16px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+
+      .controls {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+
+      .button {
+        border: 1px solid rgba(56, 189, 248, 0.45);
+        background: rgba(56, 189, 248, 0.12);
+        color: var(--accent);
+        border-radius: 8px;
+        padding: 8px 16px;
+        font-size: 13px;
+        cursor: pointer;
+        transition: background 0.2s ease, border-color 0.2s ease;
+        text-decoration: none;
+        display: inline-block;
+      }
+
+      .button:hover:not(:disabled) {
+        background: rgba(56, 189, 248, 0.2);
+        border-color: rgba(56, 189, 248, 0.65);
+      }
+
+      .button:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+
+      input, select {
+        background: var(--panel);
+        border: 1px solid var(--panel-border);
+        color: var(--text);
+        padding: 8px 12px;
+        border-radius: 6px;
+        font-size: 13px;
+      }
+
+      input:focus, select:focus {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+      }
+
+      main {
+        padding: 0 24px 48px;
+        display: flex;
+        flex-direction: column;
+        gap: 32px;
+      }
+
+      .connection-status {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 16px;
+      }
+
+      .status-card {
+        padding: 16px;
+        background: var(--panel);
+        border: 1px solid var(--panel-border);
+        border-radius: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .status-card .label {
+        text-transform: uppercase;
+        font-size: 11px;
+        letter-spacing: 0.14em;
+        color: var(--muted);
+      }
+
+      .status-card .value {
+        font-size: 20px;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .status-card .meta {
+        font-size: 12px;
+        color: var(--text-dim);
+      }
+
+      .status-indicator {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        display: inline-block;
+      }
+
+      .status-indicator.connected {
+        background: var(--success);
+        box-shadow: 0 0 12px rgba(74, 222, 128, 0.6);
+      }
+
+      .status-indicator.connecting {
+        background: var(--warning);
+        box-shadow: 0 0 12px rgba(250, 204, 21, 0.45);
+      }
+
+      .status-indicator.disconnected {
+        background: var(--danger);
+        box-shadow: 0 0 12px rgba(248, 113, 113, 0.5);
+      }
+
+      .query-section {
+        background: var(--panel);
+        border: 1px solid var(--panel-border);
+        border-radius: 16px;
+        padding: 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .query-form {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 12px;
+        align-items: end;
+      }
+
+      .form-group {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .form-group label {
+        font-size: 12px;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+      }
+
+      .filters {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 12px;
+        margin-top: 12px;
+      }
+
+      .results-container {
+        background: var(--panel);
+        border: 1px solid var(--panel-border);
+        border-radius: 16px;
+        padding: 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .entity-grid {
+        display: grid;
+        gap: 16px;
+      }
+
+      .entity-card {
+        background: rgba(15, 23, 42, 0.4);
+        border: 1px solid var(--panel-border);
+        border-radius: 12px;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .entity-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 16px;
+      }
+
+      .entity-key {
+        font-family: monospace;
+        font-size: 12px;
+        color: var(--accent);
+        word-break: break-all;
+      }
+
+      .entity-owner {
+        font-family: monospace;
+        font-size: 11px;
+        color: var(--muted);
+        word-break: break-all;
+      }
+
+      .entity-attributes {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .attribute-tag {
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        padding: 2px 8px;
+        border-radius: 999px;
+        border: 1px solid var(--panel-border);
+        color: var(--text-dim);
+        background: rgba(15, 23, 42, 0.5);
+      }
+
+      .entity-payload {
+        background: rgba(15, 23, 42, 0.6);
+        border: 1px solid var(--panel-border);
+        border-radius: 8px;
+        padding: 12px;
+        font-family: monospace;
+        font-size: 12px;
+        color: var(--text-dim);
+        white-space: pre-wrap;
+        word-break: break-word;
+        max-height: 200px;
+        overflow-y: auto;
+      }
+
+      .entity-meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 11px;
+        color: var(--muted);
+      }
+
+      .pagination {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 12px;
+        padding: 16px 0;
+      }
+
+      .error-banner {
+        background: rgba(248, 113, 113, 0.1);
+        border: 1px solid rgba(248, 113, 113, 0.3);
+        color: var(--danger);
+        border-radius: 12px;
+        padding: 16px;
+        font-size: 14px;
+      }
+
+      .loading {
+        text-align: center;
+        padding: 48px;
+        color: var(--muted);
+      }
+
+      .empty-state {
+        text-align: center;
+        padding: 48px;
+        color: var(--muted);
+      }
+
+      .tab-button {
+        padding: 6px 12px;
+        font-size: 12px;
+        margin: 0;
+      }
+
+      .tab-button.active {
+        background: rgba(56, 189, 248, 0.2);
+        border-color: rgba(56, 189, 248, 0.65);
+      }
+
+      .tab-content {
+        margin-top: 16px;
+      }
+
+      .agent-card {
+        background: rgba(15, 23, 42, 0.4);
+        border: 1px solid var(--panel-border);
+        border-radius: 12px;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .agent-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 16px;
+      }
+
+      .agent-id {
+        font-family: monospace;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--accent);
+      }
+
+      .agent-region {
+        font-size: 11px;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+      }
+
+      .agent-stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+        gap: 12px;
+        padding: 12px 0;
+        border-top: 1px solid var(--panel-border);
+        border-bottom: 1px solid var(--panel-border);
+      }
+
+      .agent-stat {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .agent-stat .label {
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        color: var(--muted);
+      }
+
+      .agent-stat .value {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--text);
+      }
+
+      .agent-networks {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+
+      .network-tag {
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        padding: 2px 6px;
+        border-radius: 999px;
+        border: 1px solid var(--panel-border);
+        color: var(--text-dim);
+        background: rgba(15, 23, 42, 0.5);
+      }
+
+      .agent-tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      @media (max-width: 720px) {
+        header {
+          padding: 20px;
+        }
+
+        main {
+          padding: 0 20px 36px;
+        }
+
+        .query-form {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>Arkiv Dashboard</h1>
+        <div class="meta">
+          <span>Static browser client for Arkiv blockchain data</span>
+          <a href="/status" style="color: var(--accent); text-decoration: none;">← Back to Node Status</a>
+        </div>
+      </div>
+      <div class="controls">
+        <button id="connect-btn" class="button">Connect to Arkiv</button>
+      </div>
+    </header>
+
+    <main>
+      <!-- Dashboard View -->
+      <div id="dashboard-view">
+      <section class="connection-status">
+        <div class="status-card">
+          <div class="label">Connection</div>
+          <div class="value">
+            <span id="connection-indicator" class="status-indicator disconnected"></span>
+            <span id="connection-status">Disconnected</span>
+          </div>
+          <div class="meta" id="connection-meta">Click connect to start</div>
+        </div>
+
+        <div class="status-card">
+          <div class="label">Chain</div>
+          <div class="value" id="chain-name">-</div>
+          <div class="meta" id="chain-id">Chain ID: -</div>
+        </div>
+
+        <div class="status-card">
+          <div class="label">Last Query</div>
+          <div class="value" id="last-query-time">-</div>
+          <div class="meta" id="last-query-results">- entities found</div>
+        </div>
+      </section>
+
+      <section class="query-section">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+          <h2>Query Data</h2>
+          <div class="controls">
+            <button id="tab-entities" class="button tab-button active">Entities</button>
+            <button id="tab-agents" class="button tab-button">Agents</button>
+          </div>
+        </div>
+
+        <!-- Entities Tab -->
+        <div id="entities-tab" class="tab-content">
+          <div class="query-form">
+            <div class="form-group">
+              <label for="entity-key">Entity Key (Optional)</label>
+              <input type="text" id="entity-key" placeholder="0x..." />
+            </div>
+            <button id="query-single-btn" class="button" disabled>Get Entity</button>
+          </div>
+
+          <div class="filters">
+            <div class="form-group">
+              <label for="filter-attribute">Attribute Key</label>
+              <input type="text" id="filter-attribute" placeholder="category" />
+            </div>
+
+            <div class="form-group">
+              <label for="filter-value">Attribute Value</label>
+              <input type="text" id="filter-value" placeholder="documentation" />
+            </div>
+
+            <div class="form-group">
+              <label for="owner-filter">Owner Address</label>
+              <input type="text" id="owner-filter" placeholder="0x..." />
+            </div>
+
+            <div class="form-group">
+              <label for="limit-select">Limit</label>
+              <select id="limit-select">
+                <option value="5">5</option>
+                <option value="10" selected>10</option>
+                <option value="25">25</option>
+                <option value="50">50</option>
+                <option value="100">100</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="query-form">
+            <div></div>
+            <button id="query-btn" class="button" disabled>Query Entities</button>
+          </div>
+        </div>
+
+        <!-- Agents Tab -->
+        <div id="agents-tab" class="tab-content" style="display: none;">
+          <div class="filters">
+            <div class="form-group">
+              <label for="agent-id-filter">Agent ID (Optional)</label>
+              <input type="text" id="agent-id-filter" placeholder="agent-sample" />
+            </div>
+
+            <div class="form-group">
+              <label for="agent-limit">Limit</label>
+              <select id="agent-limit">
+                <option value="10" selected>10</option>
+                <option value="25">25</option>
+                <option value="50">50</option>
+                <option value="100">100</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="agent-max-age">Max Age (hours)</label>
+              <select id="agent-max-age">
+                <option value="24">24 hours</option>
+                <option value="168" selected>7 days</option>
+                <option value="720">30 days</option>
+              </select>
+            </div>
+
+            <div class="form-group" style="display: flex; align-items: center; gap: 8px;">
+              <input type="checkbox" id="include-inactive" checked>
+              <label for="include-inactive" style="margin: 0;">Include inactive agents</label>
+            </div>
+          </div>
+
+          <div class="query-form">
+            <div></div>
+            <button id="discover-agents-btn" class="button" disabled>Discover Agents</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="results-container">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <h2>Results</h2>
+          <div class="pagination" id="pagination" style="display: none;">
+            <button id="prev-btn" class="button" disabled>Previous</button>
+            <span id="page-info">Page 1</span>
+            <button id="next-btn" class="button" disabled>Next</button>
+          </div>
+        </div>
+
+        <div id="loading" class="loading" style="display: none;">
+          Loading entities...
+        </div>
+
+        <div id="error" class="error-banner" style="display: none;">
+        </div>
+
+        <div id="empty-state" class="empty-state">
+          Connect to Arkiv and run a query to see entities
+        </div>
+
+        <div id="results" class="entity-grid" style="display: none;">
+        </div>
+      </section>
+      </div>
+
+      <!-- Agent Detail View -->
+      <div id="agent-detail-view" style="display: none;">
+        <div style="padding: 24px;">
+          <div style="margin-bottom: 24px;">
+            <button onclick="window.location.hash='/'" style="background: transparent; border: 1px solid var(--panel-border); color: var(--text); border-radius: 6px; padding: 8px 16px; cursor: pointer;">← Back to Dashboard</button>
+          </div>
+
+          <div style="background: var(--panel); border: 1px solid var(--panel-border); border-radius: 16px; padding: 24px; margin-bottom: 24px;">
+            <h1 id="agent-title">Agent Detail</h1>
+            <div id="agent-id-breadcrumb" style="font-family: monospace; color: var(--accent); font-size: 14px; margin-top: 8px;"></div>
+          </div>
+
+          <div id="agent-detail-content">
+            <div style="padding: 60px; text-align: center; color: var(--muted);">
+              Loading agent details...
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <script type="module">
+      // This will be replaced by the bundled JavaScript
+      window.ARKIV_DASHBOARD_PLACEHOLDER = true;
+    </script>
+  </body>
+</html>

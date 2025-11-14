@@ -2,7 +2,7 @@ import type { AgentReport } from "../common/types";
 import { createAggregatorStore } from "./store";
 import type { StoreFactoryOptions, AggregatorStore } from "./store";
 import type { BackendType } from "./backends";
-import { STATUS_HTML, NODE_HTML, SERVICE_WORKER_JS, MANIFEST_JSON, ICON_SVG } from "./html-content";
+import { STATUS_HTML, NODE_HTML, ARKIV_DASHBOARD_HTML, AGENT_DETAIL_HTML, SERVICE_WORKER_JS, MANIFEST_JSON, ICON_SVG } from "./html-content";
 import { createPushSubscriptionStore } from "./push-subscriptions";
 import type { PushSubscriptionStore, PushSubscriptionRecord } from "./push-subscriptions";
 import { NotificationManager } from "./notification-manager";
@@ -143,6 +143,23 @@ export function startAggregator(options: AggregatorOptions = {}) {
             return jsonResponse({ error: "Node detail page not available" }, 404);
           }
 
+          return htmlResponse(html);
+        }
+
+        if (request.method === "GET" && url.pathname === "/arkiv-dashboard") {
+          const html = await loadArkivDashboardHtml();
+          if (!html) {
+            return jsonResponse({ error: "Arkiv dashboard not available" }, 404);
+          }
+
+          return htmlResponse(html);
+        }
+
+        if (request.method === "GET" && url.pathname.startsWith("/agent/")) {
+          const html = await loadAgentDetailHtml();
+          if (!html) {
+            return jsonResponse({ error: "Agent detail page not available" }, 404);
+          }
           return htmlResponse(html);
         }
 
@@ -304,6 +321,14 @@ async function loadStatusHtml(): Promise<string | null> {
 
 async function loadNodeHtml(): Promise<string | null> {
   return NODE_HTML;
+}
+
+async function loadArkivDashboardHtml(): Promise<string | null> {
+  return ARKIV_DASHBOARD_HTML;
+}
+
+async function loadAgentDetailHtml(): Promise<string | null> {
+  return AGENT_DETAIL_HTML;
 }
 
 async function loadServiceWorkerJs(): Promise<string | null> {
