@@ -14,15 +14,15 @@
     { "id": "IP02-dev02", "url": "http://217.67.221.74:38545", "labels": { "group": "geth-rpc-http-addr" } },
     { "id": "IP02-dev03", "url": "http://217.67.221.74:48545", "labels": { "group": "geth-rpc-http-addr" } },
 
-    { "id": "w3p-nova", "url": "http://185.78.134.149:18545", "labels": { "group": "w3p", "series": "nova" } },
-    { "id": "w3p-orbit", "url": "http://185.78.134.149:18555", "labels": { "group": "w3p", "series": "orbit" } },
-    { "id": "w3p-comet", "url": "http://185.78.134.149:18565", "labels": { "group": "w3p", "series": "comet" } },
-    { "id": "w3p-pulse", "url": "http://185.78.134.149:18575", "labels": { "group": "w3p", "series": "pulse" } },
+    { "id": "w3p-nova", "url": "http://80.238.123.129:18545", "labels": { "group": "w3p", "series": "nova" } },
+    { "id": "w3p-orbit", "url": "http://80.238.123.129:18555", "labels": { "group": "w3p", "series": "orbit" } },
+    { "id": "w3p-comet", "url": "http://80.238.123.129:18565", "labels": { "group": "w3p", "series": "comet" } },
+    { "id": "w3p-pulse", "url": "http://80.238.123.129:18575", "labels": { "group": "w3p", "series": "pulse" } },
 
-    { "id": "w3p-halo", "url": "http://93.174.26.194:18545", "labels": { "group": "w3p", "series": "halo" } },
-    { "id": "w3p-vega", "url": "http://93.174.26.194:18555", "labels": { "group": "w3p", "series": "vega" } },
-    { "id": "w3p-luna", "url": "http://93.174.26.194:18565", "labels": { "group": "w3p", "series": "luna" } },
-    { "id": "w3p-atlas", "url": "http://93.174.26.194:18575", "labels": { "group": "w3p", "series": "atlas" } }
+    { "id": "w3p-halo", "url": "http://80.238.123.128:18545", "labels": { "group": "w3p", "series": "halo" } },
+    { "id": "w3p-vega", "url": "http://80.238.123.128:18555", "labels": { "group": "w3p", "series": "vega" } },
+    { "id": "w3p-luna", "url": "http://80.238.123.128:18565", "labels": { "group": "w3p", "series": "luna" } },
+    { "id": "w3p-atlas", "url": "http://80.238.123.128:18575", "labels": { "group": "w3p", "series": "atlas" } }
   ],
   "availabilityTimeoutMs": 5000,
   "validityTimeoutMs": 5000,

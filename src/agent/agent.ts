@@ -3,6 +3,7 @@ import type { AgentConfig, PerformanceRequestConfig } from "../common/config";
 import { nowIso, sleep, Semaphore } from "../common/utils";
 import type { AgentIdentity, AgentReport, RpcTestResult, RpcNode } from "../common/types";
 import { runAllTests } from "../tests/rpc";
+import { createArkivReporter, type ArkivReporter } from "./arkiv-reporter";
 
 export interface AgentRunOptions {
   configPath: string;
@@ -15,6 +16,11 @@ export interface AgentRunOptions {
   dryRun?: boolean;
   mergeTags?: Record<string, string>;
   maxConcurrency?: number;
+  // Arkiv-specific options
+  useArkiv?: boolean;
+  arkivPrivateKey?: string;
+  arkivRpcUrl?: string;
+  arkivEntityExpiration?: number;
 }
 
 interface PreparedConfig extends AgentConfig {
@@ -142,8 +148,39 @@ async function executeCycle(
     }
   }
 
-  if (aggregatorUrl && !options.dryRun) {
-    await submitReport(report, aggregatorUrl);
+  if (!options.dryRun) {
+    // Submit to Arkiv if configured (takes priority)
+    if (options.useArkiv) {
+      const arkivReporter = createArkivReporter({
+        privateKey: options.arkivPrivateKey,
+        rpcUrl: options.arkivRpcUrl,
+        entityExpiration: options.arkivEntityExpiration,
+      });
+
+      if (arkivReporter) {
+        try {
+          const entityKey = await arkivReporter.submitReportWithRetry(report);
+          console.info(`Report submitted to Arkiv: ${entityKey}`);
+        } catch (error) {
+          console.error(`Failed to submit report to Arkiv:`, error);
+        }
+      } else {
+        console.warn('Arkiv reporting requested but not properly configured');
+      }
+    }
+    // Submit to traditional HTTP aggregator (only if not using Arkiv)
+    else if (aggregatorUrl) {
+      try {
+        await submitReport(report, aggregatorUrl);
+        console.info(`Report submitted to HTTP aggregator: ${aggregatorUrl}`);
+      } catch (error) {
+        console.error(`Failed to submit report to HTTP aggregator:`, error);
+      }
+    }
+    // No reporting destination configured
+    else {
+      console.warn('No reporting destination configured. Use --aggregator <url> for HTTP or --arkiv for Arkiv network');
+    }
   }
 
   return report;

@@ -3,6 +3,7 @@ import { runAggregatorCli } from "./src/server/cli";
 import { runLoadAgentCli } from "./src/load/agent-cli";
 import { runLoadServerCli } from "./src/load/server-cli";
 import { runLoadStartCli } from "./src/load/run-cli";
+import { runDiscoverCli } from "./src/tools/discover-cli";
 
 async function main() {
   const [, , command, ...args] = Bun.argv;
@@ -23,6 +24,9 @@ async function main() {
     case "load-run":
       await runLoadStartCli(args);
       break;
+    case "discover":
+      await runDiscoverCli(args);
+      break;
     case "help":
     case undefined:
       printUsage();
@@ -42,6 +46,7 @@ Commands:
   load-agent   Run a load-testing agent that executes scenarios on demand
   load-server  Run the load-test orchestrator server
   load-run     Trigger a load-test run via the orchestrator HTTP API
+  discover     Discover agents that have reported to Arkiv network
   help         Show this message
 `);
 }

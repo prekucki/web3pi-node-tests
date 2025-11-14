@@ -1,6 +1,7 @@
 import { runAgent } from "./agent";
 import type { AgentRunOptions } from "./agent";
 import type { PerformanceRequestConfig } from "../common/config";
+import { getArkivPrivateKey, getArkivEntityExpiration } from "../config/arkiv-build";
 
 export async function runAgentCli(argv: string[]) {
   const options: AgentRunOptions = {
@@ -191,6 +192,50 @@ export async function runAgentCli(argv: string[]) {
         options.maxConcurrency = parsed;
         break;
       }
+      case arg === "--arkiv": {
+        options.useArkiv = true;
+        break;
+      }
+      case arg === "--arkiv-private-key": {
+        const value = takeNextValue("--arkiv-private-key requires a value");
+        options.arkivPrivateKey = value;
+        options.useArkiv = true;
+        break;
+      }
+      case arg.startsWith("--arkiv-private-key="): {
+        options.arkivPrivateKey = parseInlineValue("--arkiv-private-key requires a value");
+        options.useArkiv = true;
+        break;
+      }
+      case arg === "--arkiv-rpc-url": {
+        const value = takeNextValue("--arkiv-rpc-url requires a value");
+        options.arkivRpcUrl = value;
+        options.useArkiv = true;
+        break;
+      }
+      case arg.startsWith("--arkiv-rpc-url="): {
+        options.arkivRpcUrl = parseInlineValue("--arkiv-rpc-url requires a value");
+        options.useArkiv = true;
+        break;
+      }
+      case arg === "--arkiv-expiration": {
+        const value = takeNextValue("--arkiv-expiration requires a value");
+        const parsed = Number.parseInt(value, 10);
+        if (Number.isNaN(parsed) || parsed < 1) {
+          throw new Error("--arkiv-expiration must be a positive integer (seconds)");
+        }
+        options.arkivEntityExpiration = parsed;
+        break;
+      }
+      case arg.startsWith("--arkiv-expiration="): {
+        const value = parseInlineValue("--arkiv-expiration requires a value");
+        const parsed = Number.parseInt(value, 10);
+        if (Number.isNaN(parsed) || parsed < 1) {
+          throw new Error("--arkiv-expiration must be a positive integer (seconds)");
+        }
+        options.arkivEntityExpiration = parsed;
+        break;
+      }
       default: {
         throw new Error(`Unknown argument: ${arg}`);
       }
@@ -208,6 +253,17 @@ export async function runAgentCli(argv: string[]) {
 
   if (performanceRequestOverride) {
     options.performanceRequest = performanceRequest;
+  }
+
+  // Check build-time and environment variables for Arkiv configuration if not provided via CLI
+  if (options.useArkiv) {
+    // Priority: CLI option > build-time config > runtime env
+    options.arkivPrivateKey = options.arkivPrivateKey || getArkivPrivateKey();
+    options.arkivRpcUrl = options.arkivRpcUrl || process.env.ARKIV_RPC_URL; // Backward compatibility
+
+    if (!options.arkivEntityExpiration) {
+      options.arkivEntityExpiration = getArkivEntityExpiration();
+    }
   }
 
   await runAgent(options);
@@ -239,6 +295,15 @@ Options:
   --max-concurrency <n>         Max concurrent node tests (default: 3)
   --dry-run                     Skip submitting results to aggregator
   --tag key=value               Add/override agent tag (repeatable)
+
+  Arkiv Options (alternative to --aggregator):
+  --arkiv                       Enable Arkiv reporting (uses env vars if no explicit config)
+  --arkiv-private-key <key>     Private key for Arkiv publishing (or ARKIV_PRIVATE_KEY env var)
+  --arkiv-rpc-url <url>         Arkiv RPC endpoint (or ARKIV_RPC_URL env var)
+  --arkiv-expiration <seconds>  Entity expiration time in seconds (default: 86400, or ARKIV_ENTITY_EXPIRATION env var)
+
+  Note: When --arkiv is used, reports are sent to Arkiv network instead of HTTP aggregator
+
   --help                        Show this message
 `);
 }

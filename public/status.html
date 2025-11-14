@@ -369,6 +369,146 @@
         font-size: 14px;
       }
 
+      /* Modal styles */
+      .modal {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.8);
+        z-index: 1000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .modal-content {
+        background: var(--panel);
+        border: 1px solid var(--panel-border);
+        border-radius: 12px;
+        max-width: 600px;
+        width: 90%;
+        max-height: 80vh;
+        overflow-y: auto;
+      }
+
+      .modal-header {
+        padding: 20px 24px;
+        border-bottom: 1px solid var(--panel-border);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .modal-header h3 {
+        margin: 0;
+        color: var(--text);
+      }
+
+      .modal-close {
+        background: none;
+        border: none;
+        color: var(--muted);
+        font-size: 24px;
+        cursor: pointer;
+        padding: 0;
+        width: 32px;
+        height: 32px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .modal-close:hover {
+        color: var(--text);
+      }
+
+      .modal-body {
+        padding: 24px;
+      }
+
+      .modal-body p {
+        margin-top: 0;
+        color: var(--text-dim);
+      }
+
+      .agent-list {
+        margin: 16px 0;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .agent-entry {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 16px;
+        background: rgba(56, 189, 248, 0.05);
+        border: 1px solid rgba(56, 189, 248, 0.2);
+        border-radius: 8px;
+      }
+
+      .agent-entry .agent-id {
+        font-family: monospace;
+        color: var(--text);
+      }
+
+      .agent-entry .remove-agent {
+        background: none;
+        border: none;
+        color: var(--danger);
+        cursor: pointer;
+        padding: 4px 8px;
+        border-radius: 4px;
+        font-size: 12px;
+      }
+
+      .agent-entry .remove-agent:hover {
+        background: rgba(248, 113, 113, 0.1);
+      }
+
+      .add-agent-section {
+        margin: 16px 0;
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+
+      .add-agent-section input {
+        flex: 1;
+        padding: 8px 12px;
+        background: var(--bg);
+        border: 1px solid var(--panel-border);
+        border-radius: 6px;
+        color: var(--text);
+        font-family: inherit;
+      }
+
+      .add-agent-section input::placeholder {
+        color: var(--muted);
+      }
+
+      .add-agent-section input:focus {
+        outline: none;
+        border-color: var(--accent);
+      }
+
+      .modal-actions {
+        margin-top: 20px;
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+      }
+
+      .empty-agents-message {
+        text-align: center;
+        color: var(--muted);
+        padding: 20px;
+        font-style: italic;
+      }
+
       @media (max-width: 720px) {
         header {
           padding: 20px;
@@ -392,11 +532,34 @@
         <span id="offline-indicator" class="notify-status" style="display: none;"></span>
         <button id="notification-toggle" class="notify-button" type="button">Enable notifications</button>
         <span id="notification-status" class="notify-status"></span>
+        <button id="agent-config-toggle" class="notify-button" type="button">Configure Agents</button>
         <a class="external-link" href="/status.json?limit=full" target="_blank" rel="noopener">Raw JSON (full)</a>
       </div>
     </header>
 
     <main>
+      <div id="agent-config-modal" class="modal" style="display: none;">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h3>Configure Tracked Agents</h3>
+            <button id="modal-close" class="modal-close">&times;</button>
+          </div>
+          <div class="modal-body">
+            <p>Configure which Arkiv agents to track for aggregated dashboard view:</p>
+            <div class="agent-list" id="agent-list">
+              <!-- Agent entries will be populated here -->
+            </div>
+            <div class="add-agent-section">
+              <input type="text" id="new-agent-id" placeholder="Agent ID (e.g., agent-us-east-1)" />
+              <button id="add-agent" class="notify-button">Add Agent</button>
+            </div>
+            <div class="modal-actions">
+              <button id="save-agent-config" class="notify-button">Save Configuration</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <section class="summary-grid" id="summary"></section>
       <section id="nodes"></section>
     </main>
@@ -429,6 +592,16 @@
       const SNAPSHOT_STORAGE_KEY = "web3pi-last-snapshot";
       const SNAPSHOT_META_STORAGE_KEY = "web3pi-last-snapshot-meta";
       const notificationsSupported = typeof Notification !== "undefined";
+
+      // Agent tracking constants
+      const TRACKED_AGENTS_STORAGE_KEY = "web3pi-tracked-agents";
+      const agentConfigModal = document.getElementById("agent-config-modal");
+      const agentConfigToggle = document.getElementById("agent-config-toggle");
+      const modalClose = document.getElementById("modal-close");
+      const agentList = document.getElementById("agent-list");
+      const newAgentInput = document.getElementById("new-agent-id");
+      const addAgentButton = document.getElementById("add-agent");
+      const saveAgentConfigButton = document.getElementById("save-agent-config");
       let notificationsEnabled = false;
       const nodeEventState = new Map();
       const summaryEl = document.getElementById("summary");
@@ -1828,6 +2001,122 @@
         const delay = withDelay ? 20_000 : REFRESH_INTERVAL;
         refreshTimer = setTimeout(refresh, delay);
       }
+
+      // Agent tracking functionality
+      function getTrackedAgents() {
+        try {
+          const stored = localStorage.getItem(TRACKED_AGENTS_STORAGE_KEY);
+          return stored ? JSON.parse(stored) : [];
+        } catch (error) {
+          console.warn('Failed to load tracked agents from localStorage:', error);
+          return [];
+        }
+      }
+
+      function saveTrackedAgents(agentIds) {
+        try {
+          localStorage.setItem(TRACKED_AGENTS_STORAGE_KEY, JSON.stringify(agentIds));
+        } catch (error) {
+          console.warn('Failed to save tracked agents to localStorage:', error);
+        }
+      }
+
+      function renderAgentList() {
+        const trackedAgents = getTrackedAgents();
+
+        if (trackedAgents.length === 0) {
+          agentList.innerHTML = '<div class="empty-agents-message">No agents configured yet. Add agent IDs below to track their reports.</div>';
+          return;
+        }
+
+        agentList.innerHTML = trackedAgents.map(agentId => `
+          <div class="agent-entry">
+            <span class="agent-id">${agentId}</span>
+            <button class="remove-agent" data-agent-id="${agentId}">Remove</button>
+          </div>
+        `).join('');
+
+        // Add event listeners for remove buttons
+        agentList.querySelectorAll('.remove-agent').forEach(button => {
+          button.addEventListener('click', () => {
+            const agentId = button.getAttribute('data-agent-id');
+            removeAgent(agentId);
+          });
+        });
+      }
+
+      function addAgent(agentId) {
+        const trimmedId = agentId.trim();
+        if (!trimmedId) return;
+
+        const trackedAgents = getTrackedAgents();
+        if (!trackedAgents.includes(trimmedId)) {
+          trackedAgents.push(trimmedId);
+          saveTrackedAgents(trackedAgents);
+          renderAgentList();
+        }
+        newAgentInput.value = '';
+      }
+
+      function removeAgent(agentId) {
+        const trackedAgents = getTrackedAgents();
+        const filtered = trackedAgents.filter(id => id !== agentId);
+        saveTrackedAgents(filtered);
+        renderAgentList();
+      }
+
+      function showAgentConfigModal() {
+        renderAgentList();
+        agentConfigModal.style.display = 'flex';
+      }
+
+      function hideAgentConfigModal() {
+        agentConfigModal.style.display = 'none';
+      }
+
+      // Initialize agent configuration functionality
+      if (agentConfigToggle) {
+        agentConfigToggle.addEventListener('click', showAgentConfigModal);
+      }
+
+      if (modalClose) {
+        modalClose.addEventListener('click', hideAgentConfigModal);
+      }
+
+      if (agentConfigModal) {
+        agentConfigModal.addEventListener('click', (event) => {
+          if (event.target === agentConfigModal) {
+            hideAgentConfigModal();
+          }
+        });
+      }
+
+      if (addAgentButton && newAgentInput) {
+        addAgentButton.addEventListener('click', () => {
+          addAgent(newAgentInput.value);
+        });
+
+        newAgentInput.addEventListener('keypress', (event) => {
+          if (event.key === 'Enter') {
+            addAgent(newAgentInput.value);
+          }
+        });
+      }
+
+      if (saveAgentConfigButton) {
+        saveAgentConfigButton.addEventListener('click', () => {
+          hideAgentConfigModal();
+          // Optionally trigger a refresh to apply new agent filtering
+          refresh();
+        });
+      }
+
+      // Handle Escape key to close modal
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && agentConfigModal.style.display === 'flex') {
+          hideAgentConfigModal();
+        }
+      });
 
       refresh();
     </script>

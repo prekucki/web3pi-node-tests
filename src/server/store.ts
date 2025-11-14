@@ -1,226 +1,83 @@
-import { Database } from "bun:sqlite";
-import type { Statement } from "bun:sqlite";
-
-import { runMigrations } from "./migrations";
+import { createPersistenceBackend, type PersistenceBackend, type BackendFactoryOptions, type BackendType } from './backends';
 import type {
   AgentReport,
   AggregatedNodeStatus,
   AggregatorSnapshot,
-  RpcTestResult,
 } from "../common/types";
-import { nowIso } from "../common/utils";
 
-const DEFAULT_HISTORY_LIMIT = 5000;
-
-function getNodeKey(result: RpcTestResult): string {
-  return result.context.node.id ?? result.context.node.url;
-}
-
+// Legacy interface for backward compatibility
 export interface AggregatorStore {
-  ingest(report: AgentReport): void;
-  getSnapshot(options?: { limitPerNode?: number }): AggregatorSnapshot;
-  getNodeStatus(nodeId: string, options?: { limitPerNode?: number }): AggregatedNodeStatus | undefined;
-  close(): void;
+  ingest(report: AgentReport): Promise<void> | void;
+  getSnapshot(options?: { limitPerNode?: number }): Promise<AggregatorSnapshot> | AggregatorSnapshot;
+  getNodeStatus(nodeId: string, options?: { limitPerNode?: number }): Promise<AggregatedNodeStatus | undefined> | AggregatedNodeStatus | undefined;
+  close(): Promise<void> | void;
 }
 
-export interface StoreOptions {
-  historyLimit?: number;
-}
-
-export interface StoreFactoryOptions extends StoreOptions {
+// Legacy options interface - now extends BackendFactoryOptions
+export interface StoreFactoryOptions extends BackendFactoryOptions {
+  // Legacy property mapping
   databasePath?: string;
 }
 
-export class InMemoryAggregatorStore implements AggregatorStore {
-  private readonly historyLimit: number;
+// Adapter to maintain backward compatibility
+class AggregatorStoreAdapter implements AggregatorStore {
+  constructor(private backend: PersistenceBackend) {}
 
-  private readonly nodeMap = new Map<string, AggregatedNodeStatus>();
-
-  constructor(options: StoreOptions = {}) {
-    this.historyLimit = options.historyLimit ?? DEFAULT_HISTORY_LIMIT;
+  ingest(report: AgentReport): Promise<void> | void {
+    return this.backend.ingest(report);
   }
 
-  ingest(report: AgentReport) {
-    for (const result of report.results) {
-      const key = getNodeKey(result);
-      const existing = this.nodeMap.get(key);
-      const baseNode = result.context.node;
-      const timestamp = nowIso();
-
-      if (!existing) {
-        this.nodeMap.set(key, {
-          node: baseNode,
-          lastUpdated: timestamp,
-          results: [result],
-        });
-        continue;
-      }
-
-      existing.node = baseNode;
-      existing.results.unshift(result);
-      if (existing.results.length > this.historyLimit) {
-        existing.results.length = this.historyLimit;
-      }
-      existing.lastUpdated = timestamp;
-    }
+  getSnapshot(options?: { limitPerNode?: number }): Promise<AggregatorSnapshot> | AggregatorSnapshot {
+    return this.backend.getSnapshot(options);
   }
 
-  getSnapshot(options: { limitPerNode?: number } = {}): AggregatorSnapshot {
-    const limit = this.resolveLimit(options.limitPerNode);
-    return {
-      nodes: Array.from(this.nodeMap.values()).map((node) => ({
-        ...node,
-        results: node.results.slice(0, limit),
-      })),
-    };
+  getNodeStatus(nodeId: string, options?: { limitPerNode?: number }): Promise<AggregatedNodeStatus | undefined> | AggregatedNodeStatus | undefined {
+    return this.backend.getNodeStatus(nodeId, options);
   }
 
-  getNodeStatus(nodeId: string, options: { limitPerNode?: number } = {}): AggregatedNodeStatus | undefined {
-    const status = this.nodeMap.get(nodeId);
-    if (!status) return undefined;
-    const limit = this.resolveLimit(options.limitPerNode);
-    return { ...status, results: status.results.slice(0, limit) };
-  }
-
-  close() {
-    this.nodeMap.clear();
-  }
-
-  private resolveLimit(limit?: number): number {
-    if (limit === undefined) return this.historyLimit;
-    if (!Number.isFinite(limit) || limit <= 0) return this.historyLimit;
-    return Math.min(this.historyLimit, Math.floor(limit));
+  close(): Promise<void> | void {
+    return this.backend.close();
   }
 }
 
-interface SqliteStoreOptions extends StoreOptions {
-  databasePath: string;
-}
+// Legacy classes kept for backward compatibility but deprecated
+// Use the new backend system instead
 
-type NodeRow = {
-  node_id: string;
-  node_json: string;
-  last_updated: string;
+/**
+ * @deprecated Use MemoryPersistenceBackend from './backends/memory' instead
+ */
+export const InMemoryAggregatorStore = class {
+  constructor() {
+    console.warn('InMemoryAggregatorStore is deprecated. Use createAggregatorStore() with type: "memory" instead.');
+    throw new Error('InMemoryAggregatorStore is deprecated. Use createAggregatorStore() instead.');
+  }
 };
 
-type ResultRow = {
-  result_json: string;
+/**
+ * @deprecated Use SqlitePersistenceBackend from './backends/sqlite' instead
+ */
+export const SqliteAggregatorStore = class {
+  constructor() {
+    console.warn('SqliteAggregatorStore is deprecated. Use createAggregatorStore() with type: "sqlite" instead.');
+    throw new Error('SqliteAggregatorStore is deprecated. Use createAggregatorStore() instead.');
+  }
 };
-
-export class SqliteAggregatorStore implements AggregatorStore {
-  private readonly db: Database;
-
-  private readonly historyLimit: number;
-
-  private readonly upsertNode: Statement;
-
-  private readonly insertResult: Statement;
-
-  private readonly pruneResults: Statement;
-
-  private readonly ingestTx: (report: AgentReport) => void;
-
-  constructor(options: SqliteStoreOptions) {
-    this.historyLimit = options.historyLimit ?? DEFAULT_HISTORY_LIMIT;
-    this.db = new Database(options.databasePath, { create: true });
-    this.db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
-    runMigrations(this.db);
-
-    this.upsertNode = this.db.prepare(
-      `INSERT INTO nodes (node_id, node_json, last_updated)
-       VALUES (?, ?, ?)
-       ON CONFLICT(node_id) DO UPDATE SET node_json = excluded.node_json, last_updated = excluded.last_updated`,
-    );
-
-    this.insertResult = this.db.prepare(
-      `INSERT INTO results (node_id, result_json, inserted_at)
-       VALUES (?, ?, ?)`,
-    );
-
-    this.pruneResults = this.db.prepare(
-      `DELETE FROM results
-       WHERE node_id = ? AND id NOT IN (
-         SELECT id FROM results WHERE node_id = ? ORDER BY id DESC LIMIT ?
-       )`,
-    );
-
-    this.ingestTx = this.db.transaction((report: AgentReport) => {
-      const timestamp = nowIso();
-      for (const result of report.results) {
-        const nodeId = getNodeKey(result);
-        this.upsertNode.run(nodeId, JSON.stringify(result.context.node), timestamp);
-        this.insertResult.run(nodeId, JSON.stringify(result), timestamp);
-        this.pruneResults.run(nodeId, nodeId, this.historyLimit);
-      }
-    });
-  }
-
-  ingest(report: AgentReport) {
-    this.ingestTx(report);
-  }
-
-  getSnapshot(options: { limitPerNode?: number } = {}): AggregatorSnapshot {
-    const limit = this.resolveLimit(options.limitPerNode);
-    const rows = this.db
-      .query<NodeRow, []>(`SELECT node_id, node_json, last_updated FROM nodes ORDER BY last_updated DESC`)
-      .all();
-    return {
-      nodes: rows.map((row) => {
-        const results = this.db
-          .query<ResultRow, [string, number]>(
-            `SELECT result_json FROM results WHERE node_id = ? ORDER BY id DESC LIMIT ?`,
-          )
-          .all(row.node_id, limit)
-          .map((r) => JSON.parse(r.result_json) as RpcTestResult);
-        return {
-          node: JSON.parse(row.node_json) as AggregatedNodeStatus["node"],
-          lastUpdated: row.last_updated,
-          results,
-        } satisfies AggregatedNodeStatus;
-      }),
-    };
-  }
-
-  getNodeStatus(nodeId: string, options: { limitPerNode?: number } = {}): AggregatedNodeStatus | undefined {
-    const nodeRow = this.db
-      .query<NodeRow, [string]>(`SELECT node_id, node_json, last_updated FROM nodes WHERE node_id = ?`)
-      .get(nodeId);
-    if (!nodeRow) return undefined;
-    const limit = this.resolveLimit(options.limitPerNode);
-    const results = this.db
-      .query<ResultRow, [string, number]>(
-        `SELECT result_json FROM results WHERE node_id = ? ORDER BY id DESC LIMIT ?`,
-      )
-      .all(nodeId, limit)
-      .map((r) => JSON.parse(r.result_json) as RpcTestResult);
-    return {
-      node: JSON.parse(nodeRow.node_json) as AggregatedNodeStatus["node"],
-      lastUpdated: nodeRow.last_updated,
-      results,
-    };
-  }
-
-  close() {
-    this.upsertNode.finalize();
-    this.insertResult.finalize();
-    this.pruneResults.finalize();
-    this.db.close();
-  }
-
-  private resolveLimit(limit?: number): number {
-    if (limit === undefined) return this.historyLimit;
-    if (!Number.isFinite(limit) || limit <= 0) return this.historyLimit;
-    return Math.min(this.historyLimit, Math.floor(limit));
-  }
-}
 
 export function createAggregatorStore(options: StoreFactoryOptions = {}): AggregatorStore {
-  if (options.databasePath) {
-    return new SqliteAggregatorStore({
-      databasePath: options.databasePath,
-      historyLimit: options.historyLimit,
-    });
-  }
+  // Map legacy options to new backend format
+  const backendOptions: BackendFactoryOptions = {
+    ...options,
+    // Map legacy databasePath to type selection, with support for BACKEND_TYPE env var
+    type: options.type || process.env.BACKEND_TYPE as BackendType || (options.databasePath ? 'sqlite' : 'memory'),
+    // Map Arkiv environment variables if not explicitly provided
+    arkivPrivateKey: options.arkivPrivateKey || process.env.ARKIV_PRIVATE_KEY,
+    arkivRpcUrl: options.arkivRpcUrl || process.env.ARKIV_RPC_URL,
+    arkivWsUrl: options.arkivWsUrl || process.env.ARKIV_WS_URL,
+    arkivEntityExpiration: options.arkivEntityExpiration || (process.env.ARKIV_ENTITY_EXPIRATION ? parseInt(process.env.ARKIV_ENTITY_EXPIRATION) : undefined),
+    // Support tracking specific agents from environment
+    trackedAgentIds: options.trackedAgentIds || (process.env.ARKIV_TRACKED_AGENTS ? process.env.ARKIV_TRACKED_AGENTS.split(',').map(s => s.trim()) : undefined),
+  };
 
-  return new InMemoryAggregatorStore({ historyLimit: options.historyLimit });
+  const backend = createPersistenceBackend(backendOptions);
+  return new AggregatorStoreAdapter(backend);
 }

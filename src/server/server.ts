@@ -1,6 +1,7 @@
 import type { AgentReport } from "../common/types";
 import { createAggregatorStore } from "./store";
 import type { StoreFactoryOptions, AggregatorStore } from "./store";
+import type { BackendType } from "./backends";
 import { STATUS_HTML, NODE_HTML, SERVICE_WORKER_JS, MANIFEST_JSON, ICON_SVG } from "./html-content";
 import { createPushSubscriptionStore } from "./push-subscriptions";
 import type { PushSubscriptionStore, PushSubscriptionRecord } from "./push-subscriptions";
@@ -26,6 +27,16 @@ export interface AggregatorOptions extends StoreFactoryOptions {
   vapidPrivateKey?: string;
   vapidContactEmail?: string;
   disablePush?: boolean;
+
+  // Backend selection options (can also be set via environment variables)
+  backendType?: BackendType;
+
+  // Arkiv-specific options
+  arkivPrivateKey?: string;
+  arkivRpcUrl?: string;
+  arkivWsUrl?: string;
+  arkivEntityExpiration?: number;
+  trackedAgentIds?: string[];
 }
 
 export function startAggregator(options: AggregatorOptions = {}) {
@@ -34,6 +45,12 @@ export function startAggregator(options: AggregatorOptions = {}) {
   const store: AggregatorStore = createAggregatorStore({
     historyLimit: options.historyLimit,
     databasePath: options.databasePath,
+    type: options.backendType || options.type,
+    arkivPrivateKey: options.arkivPrivateKey,
+    arkivRpcUrl: options.arkivRpcUrl,
+    arkivWsUrl: options.arkivWsUrl,
+    arkivEntityExpiration: options.arkivEntityExpiration,
+    trackedAgentIds: options.trackedAgentIds,
   });
   const pushStore: PushSubscriptionStore = createPushSubscriptionStore({
     databasePath: options.databasePath,
@@ -79,7 +96,7 @@ export function startAggregator(options: AggregatorOptions = {}) {
           if (wantsHtml) {
             const html = await loadStatusHtml();
             if (!html) {
-              return jsonResponse(store.getSnapshot({ limitPerNode: DEFAULT_STATUS_RESULTS_LIMIT }));
+              return jsonResponse(await store.getSnapshot({ limitPerNode: DEFAULT_STATUS_RESULTS_LIMIT }));
             }
             return htmlResponse(html);
           }
@@ -104,7 +121,7 @@ export function startAggregator(options: AggregatorOptions = {}) {
           if (wantsHtml) {
             const html = await loadStatusHtml();
             if (!html) {
-              return jsonResponse(store.getSnapshot());
+              return jsonResponse(await store.getSnapshot());
             }
 
           return htmlResponse(html);
@@ -115,8 +132,8 @@ export function startAggregator(options: AggregatorOptions = {}) {
             return jsonResponse({ error: limitResult.error }, 400);
           }
           const snapshot = limitResult.useFullHistory
-            ? store.getSnapshot()
-            : store.getSnapshot({ limitPerNode: limitResult.limit });
+            ? await store.getSnapshot()
+            : await store.getSnapshot({ limitPerNode: limitResult.limit });
           return jsonResponse(snapshot);
         }
 
@@ -155,8 +172,8 @@ export function startAggregator(options: AggregatorOptions = {}) {
             return jsonResponse({ error: limitResult.error }, 400);
           }
           const snapshot = limitResult.useFullHistory
-            ? store.getSnapshot()
-            : store.getSnapshot({ limitPerNode: limitResult.limit });
+            ? await store.getSnapshot()
+            : await store.getSnapshot({ limitPerNode: limitResult.limit });
           return jsonResponse(snapshot);
         }
 
@@ -198,8 +215,8 @@ export function startAggregator(options: AggregatorOptions = {}) {
             return jsonResponse({ error: limitResult.error }, 400);
           }
           const status = limitResult.useFullHistory
-            ? store.getNodeStatus(nodeId)
-            : store.getNodeStatus(nodeId, { limitPerNode: limitResult.limit });
+            ? await store.getNodeStatus(nodeId)
+            : await store.getNodeStatus(nodeId, { limitPerNode: limitResult.limit });
           if (!status) {
             return jsonResponse({ error: `Node ${nodeId} not found` }, 404);
           }
