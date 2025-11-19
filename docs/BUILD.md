@@ -12,6 +12,8 @@ export ARKIV_ENTITY_EXPIRATION="86400"  # Optional: 24 hours default
 
 2. **Build the binary:**
 ```bash
+bun run build:agent
+# or
 npm run build:agent
 ```
 
@@ -35,7 +37,7 @@ The build script (`scripts/build-agent.ts`):
 
 1. ✅ Validates required environment variables
 2. 🔧 Creates compile-time constants using Bun's `--define` feature
-3. 📦 Compiles `src/agent/main.ts` into `dist/web3pi-agent`
+3. 📦 Compiles `packages/agent/src/main.ts` into `dist/web3pi-agent`
 4. 🔐 Embeds Arkiv configuration directly in the binary
 
 ## Configuration Priority
@@ -156,7 +158,7 @@ If the binary runs but can't find Arkiv configuration:
 To modify the build process:
 
 1. Edit `scripts/build-agent.ts` for build logic
-2. Edit `src/config/arkiv-build.ts` for configuration handling
-3. Edit `src/agent/main.ts` for the entry point
+2. Edit `packages/agent/src/config/arkiv-build.ts` for configuration handling
+3. Edit `packages/agent/src/main.ts` for the entry point
 
 The build system uses Bun's native compilation features with the `--define` flag to inject compile-time constants.

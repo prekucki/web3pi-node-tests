@@ -1,9 +1,9 @@
-import { runAgentCli } from "./src/agent/cli";
-import { runAggregatorCli } from "./src/server/cli";
+port { runAgentCli } from "@web3pi/agent/cli";
+import { runAggregatorCli } from "@web3pi/server/cli";
 import { runLoadAgentCli } from "./src/load/agent-cli";
 import { runLoadServerCli } from "./src/load/server-cli";
 import { runLoadStartCli } from "./src/load/run-cli";
-import { runDiscoverCli } from "./src/tools/discover-cli";
+import { runDiscoverCli } from "@web3pi/discover/cli";
 
 async function main() {
   const [, , command, ...args] = Bun.argv;

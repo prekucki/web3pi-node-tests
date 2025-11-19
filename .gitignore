@@ -22,3 +22,6 @@ results/**/*.txt
 
 # Logs
 *.log
+
+# IDE
+.idea/

@@ -82,7 +82,7 @@ async function buildAgent(): Promise<void> {
   // Build the binary using Bun's compile feature
   const buildArgs = [
     'build',
-    'src/agent/main.ts',
+    'packages/agent/src/main.ts',
     '--compile',
     '--outfile=dist/web3pi-agent',
     '--target=bun',

@@ -26,6 +26,16 @@ Available commands:
 - `server` – run the aggregation service that collects agent reports
 - `help` – show CLI usage
 
+## Workspace layout
+
+The repository uses a Bun workspace so each concern can evolve independently:
+
+- `packages/protocol` – shared Zod schema, TypeScript types, and helper utilities
+- `packages/agent` – CLI + binary entrypoint that executes tests and reports to the aggregator or Arkiv
+- `packages/server` – REST aggregation service backed by Bun's SQLite engine and optional Arkiv backend
+- `packages/dashboard` – static assets, service worker, and Arkiv dashboard build scripts served by the aggregator (`bun run dashboard:dev` / `bun run dashboard:watch`)
+- `packages/discover` – Arkiv discovery CLI that lists reporting agents (`bun run index.ts discover ...`)
+
 ## Aggregator
 
 Start the aggregator (defaults to `0.0.0.0:8080`):
@@ -37,16 +47,19 @@ bun run index.ts server --port 8080 --log
 HTTP endpoints:
 
 - `GET /health` – service heartbeat
-- `POST /reports` – ingest an `AgentReport` payload (used by agents)
+- `POST /reports` / `POST /api/reports` – ingest an `AgentReport` payload (used by agents)
+- `GET /api/nodes` – aggregated JSON snapshot of all tracked nodes (supports `?limit=<n>|full`)
+- `GET /api/nodes/:id` – JSON history for a single node (same query params as above)
+- `GET /api/summary` – fleet-wide summary (node counts, failure ratios, network breakdown)
 - `GET /` – web dashboard entry point (auto-refreshing, installs PWA assets)
-- `GET /status` – interactive dashboard (auto-refreshing; JSON when requested via API clients)
-- `GET /status.json` – raw JSON snapshot of known nodes
-- `GET /nodes/:id` – fetch the most recent history for a single node
+- `GET /status` – interactive dashboard (HTML shell; auto-refreshes via REST calls)
+- `GET /status.json` – legacy JSON snapshot (still served for backward compatibility)
+- `GET /nodes/:id` – legacy per-node JSON endpoint
 - `GET /push/vapid-key` – expose the Web Push public key when notifications are enabled
 - `POST /push/subscribe` – register a browser push subscription (called by the dashboard)
 - `POST /push/unsubscribe` – remove an existing subscription
 
-By default results are held in-memory and the last 5000 entries per node are retained (tweak via `--history-limit`).
+Results are persisted to `./data/aggregator.sqlite` by default (Bun's `bun:sqlite` backend). Override with `--db <path>` / `AGGREGATOR_DB_PATH`, or set `BACKEND_TYPE=memory` for an in-memory ring buffer (history length controlled via `--history-limit`, default 5000 results per node).
 
 ### Web Push notifications
 

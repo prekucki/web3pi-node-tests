@@ -13,9 +13,9 @@ This tutorial covers how to use the Arkiv SDK v0.4.4+ for TypeScript to build de
 Install the required dependencies:
 
 ```bash
-npm install @arkiv-network/sdk dotenv
+npm install @arkiv-network/sdk
 # or
-bun add @arkiv-network/sdk dotenv
+bun add @arkiv-network/sdk
 ```
 
 ## Configuration
@@ -29,6 +29,8 @@ PRIVATE_KEY=your_test_private_key
 RPC_URL=your_rpc_endpoint
 WS_URL=your_websocket_endpoint
 ```
+
+> **Note:** Bun automatically loads `.env` files. If you're running these samples under plain Node.js, add `import 'dotenv/config'` once at startup to mirror the same behaviour.
 
 ### TypeScript Configuration
 
@@ -72,9 +74,6 @@ Entities are the fundamental data units in Arkiv. Each entity contains:
 import { createWalletClient, createPublicClient, http } from '@arkiv-network/sdk';
 import { privateKeyToAccount } from '@arkiv-network/sdk/accounts';
 import { mendoza } from '@arkiv-network/sdk/chains';
-import { config } from 'dotenv';
-
-config();
 
 // Create a public client for reading data
 const publicClient = createPublicClient({
@@ -209,9 +208,6 @@ Here's a complete example implementing a simple voting system:
 
 ```typescript
 import { createWalletClient, createPublicClient, eq } from 'arkiv-sdk';
-import { config } from 'dotenv';
-
-config();
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();

@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 
-import { latestMigrationVersion, runMigrations } from "../src/server/migrations";
+import { latestMigrationVersion, runMigrations } from "@web3pi/server/migrations";
 
 interface CliOptions {
   databasePath?: string;

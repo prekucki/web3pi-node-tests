@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-primary: #041724;
+    --bg-soft: #0b2536;
+    --bg-elevated: #123145;
+    --accent-pink: #f23888;
+    --accent-pink-soft: #f86fa8;
+    --accent-teal: #3dd2ff;
+    --text-primary: #f7f9fc;
+    --text-secondary: #c3d0e0;
+    --text-muted: #8b9bb3;
+    --border-subtle: #243547;
+    --border-strong: #3a4c63;
+    --danger: #ff4f6b;
+
+    @apply bg-[var(--bg-primary)] text-[var(--text-primary)] font-sans antialiased;
+    font-family: "Inter", "DM Sans", "Helvetica Neue", Arial, sans-serif;
+  }
+
+  body {
+    @apply min-w-[320px] min-h-screen relative m-0;
+  }
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 15% 20%, rgba(61, 210, 255, 0.08), transparent 16%),
+    radial-gradient(circle at 80% 70%, rgba(242, 56, 136, 0.06), transparent 20%),
+    linear-gradient(
+      90deg,
+      rgba(36, 53, 71, 0.45) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      0deg,
+      rgba(36, 53, 71, 0.45) 1px,
+      transparent 1px
+    );
+  background-size: 100% 100%, 100% 100%, 80px 80px, 80px 80px;
+  opacity: 0.4;
+}
+
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background: radial-gradient(circle at 50% 30%, rgba(4, 23, 36, 0.35), transparent 55%);
+}
+
+@media (prefers-reduced-motion) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+  }
+}

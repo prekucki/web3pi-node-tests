@@ -1,0 +1,19 @@
+{
+  "name": "@web3pi/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/main.ts",
+  "exports": {
+    ".": "./src/server.ts",
+    "./cli": "./src/cli.ts",
+    "./store": "./src/store.ts"
+  },
+  "dependencies": {
+    "@web3pi/protocol": "workspace:*",
+    "@web3pi/discover": "workspace:*",
+    "@web3pi/dashboard": "workspace:*",
+    "@arkiv-network/sdk": "0.4.5",
+    "web-push": "^3.6.4"
+  }
+}

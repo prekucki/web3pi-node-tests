@@ -1,0 +1,22 @@
+{
+  "name": "@web3pi/dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/assets.ts",
+  "scripts": {
+    "dev": "bun src/dev-server.ts",
+    "dev:bundle": "bun src/build-production.ts --development --outdir=./dist --splitting",
+    "dev:watch": "bun --watch src/build-production.ts --development --outdir=./dist --splitting",
+    "build": "bun src/build-production.ts --production --all",
+    "build:dashboard": "bun src/build.ts"
+  },
+  "exports": {
+    ".": "./src/assets.ts",
+    "./assets": "./src/assets.ts",
+    "./build": "./src/build.ts"
+  },
+  "dependencies": {
+    "@arkiv-network/sdk": "0.4.5"
+  }
+}

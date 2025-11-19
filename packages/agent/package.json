@@ -1,0 +1,21 @@
+{
+  "name": "@web3pi/agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/main.ts",
+  "exports": {
+    ".": "./src/agent.ts",
+    "./agent": "./src/agent.ts",
+    "./cli": "./src/cli.ts"
+  },
+  "scripts": {
+    "lint": "bun x tsc --noEmit --pretty false -p tsconfig.json",
+    "fmt": "bun x prettier --check \"src/**/*.ts\"",
+    "build": "bun build src/main.ts --outfile=../../dist/w3pb-agent --target bun --compile --minify --sourcemap=inline --env ARKIV_*"
+  },
+  "dependencies": {
+    "@web3pi/protocol": "workspace:*",
+    "@arkiv-network/sdk": "^0.4"
+  }
+}

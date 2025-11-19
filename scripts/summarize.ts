@@ -5,8 +5,8 @@ import type {
   PerformanceResult,
   RpcTestResult,
   ValidityResult,
-} from "../src/common/types";
-import { createAggregatorStore } from "../src/server/store";
+} from "@web3pi/protocol";
+import { createAggregatorStore } from "@web3pi/server/store";
 
 interface CliOptions {
   dbPath?: string;
@@ -635,7 +635,7 @@ function printUsage() {
 
 Options:
   --db <path>           Read results from aggregator SQLite database
-  --status <path>       Read results from aggregator snapshot JSON (GET /status.json)
+  --status <path>       Read results from aggregator snapshot JSON (GET /api/nodes)
   --since <iso time>    Restrict to results completed after the timestamp
   --hours <n>           Restrict to the last N hours of results
   --json                Output structured JSON instead of text
